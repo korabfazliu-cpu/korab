@@ -72,6 +72,23 @@ Pamjet e ekraneve janë te `docs/screenshots/`.
 
 ---
 
+### Shtesat e fundit (nëntor–dhjetor 2026)
+
+| Pjesa | Si punon |
+|---|---|
+| **Hap / mbyll arkën** | Arka hapet në fillim të orarit me paratë e kusurit. Pa arkë të hapur nuk shitet (edhe në server). Sipër arkës: kush e ka hapur, që kur, shitjet dhe totali. |
+| **Ndërrimi i stafit** | "Ndërro stafin": mbyllet ndërrimi me numërimin e parave dhe raportin; stafi tjetër hyn me PIN-in e vet dhe hap ndërrimin e vet. Stafi shet vetëm në ndërrimin e vet; pronari/menaxheri mund të shesin dhe të mbyllin çdo ndërrim. Te Shitjet: ndërrimet e ditës me diferencën e arkës. |
+| **Mbyllja e ditës** | 3 hapa: (1) Z-raporti nga arka fiskale: krahasim vetëm me POS, Wolt dhe Cash fiskal, nr. i Z-raportit dhe konfirmimi; (2) raporti ditor në printer termal me të gjitha shitjet, edhe Cash kuzhina; (3) numërimi i parave. "Mbyll ditën" s'lejohet pa hapat 1 dhe 2 (edhe në server). |
+| **Numri i porosisë dhe fleta termale** | Çdo shitje merr numrin e ditës (#1, #2…, rifillon çdo ditë). Fleta e porosisë: numri, ora, mënyra, stafi, produktet dhe dip-et, pa çmime; printim automatik opsional për çdo pajisje. |
+| **Mënyrat e pagesës** | POS (kartë), Wolt, Cash fiskal, Cash kuzhina; kusuri te dy mënyrat cash. Paneli live: ndarja e të hyrave, shitjet sipas orës, itinerari i shitjeve, sipas llojit. |
+| **Dip-et** | Standard 1, Large 2, çdo Party Box 4: stafi zgjedh dip-et që do klienti; zbret stoku i atij dip-i. Dip veç e veç: 8 shije (edhe Lotus, White Choco). |
+| **Stoku** | Churros si një sasi e vetme në copë; dip-et sipas shijes; kutitë (Standard, Party Box, Twist, Uno, dip-e) dhe gotat 8/7/5 oz; kafet s'stokohen. Recetat për produkt ose për artikull. |
+| **Rolet dhe PIN-et** | Pronar, Menaxher, Staf. "Ke harruar PIN-in?" (pronari, me kodin e konfigurimit); "PIN i ri" për stafin/menaxherët te Stafi. |
+| **Wolt** | Butoni "Porosit në Wolt" te app-i i klientit (hyrja, Start, Menu, çdo produkt). |
+| **Versioni i ri** | Kur publikohet version i ri, faqet e hapura shfaqin "Ka version të ri · Prek për ta rifreskuar". |
+
+Testi i plotë i një dite pune (21.11.2026): 38/38 kontrolle (shitjet në 4 mënyra me printime, ndërrimi, mbyllja me Z dhe raport ditor, stoku, pikët, paneli, numri i porosisë që rifillon).
+
 ## 3. Rregullat e biznesit (duhen ruajtur njësoj)
 
 | Rregulli | Vlera |

@@ -4,8 +4,9 @@ const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const webpush = require('web-push');
 
-const SCHEMA_VERSION = '23';
+const SCHEMA_VERSION = '24';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -69,6 +70,10 @@ const FN = {
   stockDel:      ['wc_stock_del',     ['token', 'id'], ['text', 'bigint']],
   recipeItemSet: ['wc_recipe_item_set', ['token', 'item', 'items'], ['text', 'bigint', 'json']],
   recipeSet:     ['wc_recipe_set',    ['token', 'product', 'items'], ['text', 'int', 'json']],
+  notes:         ['wc_notes',         ['token'], ['text']],
+  notesSeen:     ['wc_notes_seen',    ['token'], ['text']],
+  pushSub:       ['wc_push_sub',      ['token', 'endpoint', 'p256dh', 'auth'], ['text', 'text', 'text', 'text']],
+  pushUnsub:     ['wc_push_unsub',    ['token', 'endpoint'], ['text', 'text']],
   delStaff:      ['wc_del_staff',     ['token', 'id'], ['text', 'uuid']],
   staffRename:   ['wc_staff_rename',  ['token', 'id', 'name'], ['text', 'uuid', 'text']],
   ownerQr:       ['wc_owner_qr',      ['token', 'old'], ['text', 'text']],
@@ -96,6 +101,51 @@ async function migrate() {
     try { await c.query('rollback'); } catch (_) {}
     throw e;
   } finally { c.release(); }
+}
+
+// ---- push notifications: the VAPID keys are made once and kept in the database (churros.meta) ----
+let vapid = null;
+async function vapidKeys() {
+  if (vapid) return vapid;
+  const get = async () => (await db().query("select k, v from churros.meta where k in ('vapid_pub','vapid_priv')")).rows;
+  let rows = await get();
+  if (rows.length < 2) {
+    const k = webpush.generateVAPIDKeys();
+    await db().query("insert into churros.meta(k, v) values ('vapid_pub', $1), ('vapid_priv', $2) on conflict (k) do nothing", [k.publicKey, k.privateKey]);
+    rows = await get();
+  }
+  const m = Object.fromEntries(rows.map(r => [r.k, r.v]));
+  vapid = { pub: m.vapid_pub, priv: m.vapid_priv };
+  return vapid;
+}
+const eur = n => Number(n).toFixed(2) + ' €';
+// After an owner/manager offers something, tell the customers' phones. Never fails the request.
+async function notify(fn, args) {
+  let subs = [], msg = null;
+  if (fn === 'promoAdd') {
+    const p = (await db().query('select id, kind, pct, amount, title, descr, audience from churros.promos order by id desc limit 1')).rows[0];
+    if (!p) return;
+    const head = p.kind === 'pct' ? '−' + p.pct + '% zbritje' : p.kind === 'eur' ? eur(p.amount) + ' zbritje' : '🎁 Dhuratë';
+    msg = { title: head + ': ' + p.title, body: p.descr || 'Hape Wonder Club te Kuleta dhe tregoje në arkë.' };
+    subs = (await db().query(p.audience === 'all' ? 'select * from churros.push_subs'
+      : 'select s.* from churros.push_subs s join churros.promo_targets t on t.customer_id = s.customer_id where t.promo_id = $1', p.audience === 'all' ? [] : [p.id])).rows;
+  } else if (fn === 'giveGift') {
+    msg = { title: '🎁 Ke një dhuratë të re', body: String(args.name || '') + ' · Hape te Kuleta dhe tregoje në arkë.' };
+    subs = (await db().query('select * from churros.push_subs where customer_id = $1', [args.id])).rows;
+  } else if (fn === 'custDiscSet') {
+    if (!Array.isArray(args.items) || !args.items.length) return;
+    const t = (await db().query("select string_agg('−' || d.pct || '% ' || p.name, ', ' order by p.name) t from churros.cust_discounts d join churros.products p on p.id = d.product_id where d.customer_id = $1", [args.customer])).rows[0];
+    msg = { title: '🏷️ Zbritje e përhershme për ty', body: (t && t.t ? t.t + '. ' : '') + 'Aplikohet vetë në arkë kur tregon QR-në.' };
+    subs = (await db().query('select * from churros.push_subs where customer_id = $1', [args.customer])).rows;
+  }
+  if (!msg || !subs.length) return;
+  const k = await vapidKeys();
+  const opts = { vapidDetails: { subject: 'https://wonder-churros.vercel.app', publicKey: k.pub, privateKey: k.priv }, TTL: 86400, timeout: 4000 };
+  const payload = JSON.stringify({ ...msg, url: '/' });
+  for (let i = 0; i < subs.length; i += 25) {
+    await Promise.allSettled(subs.slice(i, i + 25).map(s => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, opts)
+      .catch(e => { if (e && (e.statusCode === 404 || e.statusCode === 410)) return db().query('delete from churros.push_subs where endpoint = $1', [s.endpoint]); })));
+  }
 }
 
 function send(res, code, body) {
@@ -142,6 +192,7 @@ module.exports = async function handler(req, res) {
       const r = await db().query('select public.wc_reset_owner($1::text) as r', [args.pin]);
       return send(res, 200, { data: r.rows[0].r });
     }
+    if (fn === 'pushKey') return send(res, 200, { data: { key: (await vapidKeys()).pub } });
     const def = FN[fn];
     if (!def) return send(res, 404, { error: 'FN' });
     const [sqlFn, names, types] = def;
@@ -150,6 +201,7 @@ module.exports = async function handler(req, res) {
     const r = await db().query(`select public.${sqlFn}(${ph}) as r`, vals);
     const data = r.rows[0].r;
     if (data && typeof data === 'object' && !Array.isArray(data) && data.error) return send(res, 400, { error: data.error });
+    if (fn === 'promoAdd' || fn === 'giveGift' || fn === 'custDiscSet') { try { await notify(fn, args); } catch (e) { console.error('push', e && e.message); } }
     return send(res, 200, { data });
   } catch (e) {
     if (e && e.code === 'P0001') return send(res, 400, { error: e.message });

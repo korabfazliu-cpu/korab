@@ -174,7 +174,7 @@ h3{font-size:20px;font-weight:700;letter-spacing:-.01em}
 #auth .sm{font-weight:500;font-size:15px;line-height:1.5}
 /* --- brand-pink theme + points program --- */
 :root{--bg:#F8C4DB;--line:rgba(124,66,28,.16);--muted:#7a4d33}
-header{justify-content:center}.staffmode header{justify-content:space-between}
+header{justify-content:center}.staffmode header{justify-content:space-between}header:has(.bellb){justify-content:space-between}
 .hero{background:#7C421C;color:#fff;border:3px solid #fff;box-shadow:0 6px 0 rgba(60,25,5,.5)}
 .hero::before{background:rgba(255,255,255,.1)}
 .hero .fancy{color:#fff}.hero .mut{color:#F8C4DB;opacity:1}
@@ -348,6 +348,9 @@ main.wide{max-width:1280px}
 .lvt{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;color:#1d7a3a;font-variant-numeric:tabular-nums;white-space:nowrap}.lvt:empty{display:none}.lvt::before{content:'';width:7px;height:7px;border-radius:50%;background:#1d9a4a;animation:lvp 1s ease-in-out infinite}
 .hero .lvt{color:#fff;background:rgba(0,0,0,.18);border-radius:999px;padding:2px 8px;margin-top:6px;align-self:flex-start}.hero .lvt::before{background:#7dff9e}
 @keyframes lvp{50%{opacity:.25;transform:scale(.7)}}
+.bellb{position:relative}.nbadge{position:absolute;top:-4px;right:-2px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#d7263d;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;text-align:center}
+.note{display:flex;gap:10px;align-items:flex-start}.note .ni{font-size:22px;line-height:1}.note .nt{flex:1;display:flex;flex-direction:column;gap:2px}.note.new{border-color:#7C421C;background:#fff6f9}.note .nd{font-size:11.5px;opacity:.7}
+.pushc{display:flex;gap:10px;align-items:center}.pushc .t{flex:1}.pushok{color:#1d7a3a;font-weight:700}
 .bverif{font-size:12px;font-weight:700;color:#1d7a3a}.bnover{font-size:12px;color:#8a5a00}
 .hstep{margin:-2px 4px 14px;font-size:13px;line-height:1.45}
 .hpts .big{white-space:nowrap}@media(max-width:360px){.hqr{width:96px;padding:5px}.hpts .big{font-size:40px}}
@@ -506,6 +509,32 @@ const U=()=>!STAFF_APP&&S.me||null;
 const sheet=h=>{$('sheet').innerHTML=h;$('ov').classList.add('show')};
 const closeS=()=>$('ov').classList.remove('show');
 const qrPay=u=>'WONDER:'+u.mid;
+// ---- notifications: the bell lists every offer; phones that allow it also get a push notification ----
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>window.matchMedia&&matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pushSync(ask){if(!pushOK()||!S.tok)return 'no';
+ if(Notification.permission==='denied')return 'denied';
+ if(Notification.permission!=='granted'){if(!ask)return 'default';const p=await Notification.requestPermission();if(p!=='granted')return p}
+ const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+ let sub=await reg.pushManager.getSubscription();
+ if(!sub){const k=await api('pushKey');sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.key)})}
+ const j=sub.toJSON();await api('pushSub',{token:S.tok,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth});return 'on'}
+async function pushOff(){try{if(!pushOK())return;const reg=await navigator.serviceWorker.getRegistration('/sw.js');const sub=reg&&await reg.pushManager.getSubscription();if(sub&&S.tok)await api('pushUnsub',{token:S.tok,endpoint:sub.endpoint})}catch(_){}}
+function pushCard(){if(!pushOK()){return isIOS()&&!standalone()?`<div class="card pushc"><span style="font-size:24px">📲</span><span class="t"><b>Njoftimet në iPhone</b><div class="mut">Shtyp <b>Share</b> → <b>Add to Home Screen</b>, hape Wonder Club nga ekrani kryesor dhe aktivizo njoftimet.</div></span></div>`:''}
+ const p=Notification.permission;
+ if(p==='granted')return `<div class="card pushc"><span style="font-size:24px">✅</span><span class="t"><b class="pushok">Njoftimet në telefon janë aktive</b><div class="mut">Të njoftojmë për çdo zbritje dhe dhuratë.</div></span></div>`;
+ if(p==='denied')return `<div class="card pushc"><span style="font-size:24px">🔕</span><span class="t"><b>Njoftimet janë të bllokuara</b><div class="mut">Lejoji te cilësimet e shfletuesit/telefonit për këtë faqe.</div></span></div>`;
+ return `<div class="card pushc"><span style="font-size:24px">🔔</span><span class="t"><b>Merr njoftim për çdo zbritje</b><div class="mut">Edhe kur aplikacioni është i mbyllur.</div></span><button class="btn sm" data-a="pushon">Lejo</button></div>`}
+const NIC={promo:'🏷️',gift:'🎁',offer:'⏱️',disc:'⭐'};
+async function notesSheet(){sheet('<p class="mut">Duke ngarkuar…</p>');
+ try{const l=await api('notes',{token:S.tok});
+  sheet(`<h2 class="fancy" style="margin:0 0 8px">Njoftimet</h2>${pushCard()}`+(l.length?l.map(n=>`<div class="card note${n.new?' new':''}"><span class="ni">${NIC[n.k]||'🔔'}</span><span class="nt"><b>${esc(n.title)}</b><span class="mut">${esc(n.body||'')}</span><span class="nd">${fdt(n.t)}${n.new?' · e re':''}</span></span></div>`).join(''):'<div class="card mut">Ende pa njoftime. Këtu shfaqen zbritjet dhe dhuratat që të dërgojmë.</div>')
+   +`<button class="btn ghost wide" style="justify-content:center;margin-top:10px" data-a="close">Mbyll</button>`);
+  if(S.me&&+S.me.unread){await api('notesSeen',{token:S.tok});S.me.unread=0;render()}
+ }catch(x){sheet(`<p class="err">${errText(x)}</p><button class="btn ghost wide" data-a="close">Mbyll</button>`)}}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.wc==='notes'&&S.me)notesSheet()});
 // ---- live codes: the phone shows a QR from the server that lasts 60 seconds and works once (a screenshot is useless) ----
 let LV={},lvBusy={},lvN=0;
 const liveBox=key=>`<div class="lqr" data-live="${key}">${LV[key]&&LV[key].qr?qrSvg(LV[key].qr):'<span class="lwait">…</span>'}</div>`;
@@ -575,9 +604,11 @@ function offerBox(o){const s=offerState(o),m=MENU.find(x=>x.id==o.item);
  :`<span class="mut">Oferta ka skaduar.</span>`)+`</div></div>`}
 function tick(){document.querySelectorAll('.cdn').forEach(e=>{const s=Math.max(0,Math.ceil((+e.dataset.exp-now())/1000));e.textContent=s;if(s===0&&!e.dataset.done){e.dataset.done=1;setTimeout(()=>{if(STAFF_APP)refreshFound();else{render();if(G&&!G.done)gSheet()}},300)}})}
 setInterval(tick,500);
+const pushInvite=()=>{try{if(!pushOK()||Notification.permission!=='default'||localStorage.getItem('wc_pushno'))return ''}catch(_){return ''}return `<div class="card pushc"><span style="font-size:24px">🔔</span><span class="t"><b>Merr njoftim për çdo zbritje</b><div class="mut">Të njoftojmë sapo të dërgojmë zbritje ose dhuratë.</div></span><span style="display:flex;flex-direction:column;gap:4px"><button class="btn sm" data-a="pushon">Lejo</button><button class="lnk" data-a="pushno">Jo tani</button></span></div>`};
 function vHome(){const u=U(),now=new Date();
  let h=`<h2 class="fancy" style="font-size:30px;margin:4px 0 12px">Përshëndetje, ${esc(u.name)}!</h2><div class="hero"><h2 class="fancy" style="font-size:24px">Mbledh pikë dhe merr dhurata!</h2><p>Ke <b>${fmtP(u.points)} pikë</b>${u.vouchers.length?` dhe ${u.vouchers.length} dhuratë`:''}.</p><button class="btn" data-a="tab" data-v="wal">Kuleta →</button></div>`+woltBtn();
  if(u.bday&&+u.bday.slice(5,7)===now.getMonth()+1&&u.bdayY!==now.getFullYear())h+=`<div class="card row"><span>🎂 Dhurata e ditëlindjes: Mini Churros Cup falas</span><button class="btn sm" data-a="bday">Merr</button></div>`;
+ h+=pushInvite();
  h+=`<h3>Zbulo produktet në Wonder Churros</h3><div class="slw"><div class="sl ph" id="slp">${PHOTOS.map(s=>`<img src="${s}" alt="Wonder Churros" draggable="false" data-a="tab" data-v="menu">`).join('')}</div><button class="sb l" data-a="slp" data-v="-1" aria-label="Para">‹</button><button class="sb r" data-a="slp" data-v="1" aria-label="Pas">›</button></div><div class="dots" id="dots">${PHOTOS.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`;
  const lo=(u.offers||[])[0];if(lo){h+=`<h3>Oferta për ty</h3>`+offerBox(lo)}else h+=`<h3>Oferta</h3><div class="card pr offer"><span class="ribbon">OFERTË</span><img src="${IMG.party}" alt="Party Box"><div class="in"><b>Party Box</b><span class="mut">10 churros + 15 mini churros + 4 dip sauces</span><div class="row"><span class="badge">${K(12)}</span><button class="btn sm" data-a="tab" data-v="menu">Shiko menunë</button></div></div></div>`;
  return h}
@@ -607,7 +638,7 @@ function vMe(){const u=U(),ini=((u.name||'')[0]||'')+((u.surname||'')[0]||''),ro
 function render(){const u=U();document.body.classList.toggle('guest',!u&&!db.role);document.body.classList.toggle('staffmode',!!db.role);
  if(STAFF_APP){if(db.role){renderStaff();return}au.step='staff';renderAuth();return}
  if(!u){renderAuth();return}
- $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros">`;
+ $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><button class="bellb" data-a="notes" aria-label="Njoftimet${u.unread?' ('+u.unread+' të reja)':''}"><span>🔔</span>Njoftime${+u.unread?`<i class="nbadge">${u.unread>9?'9+':u.unread}</i>`:''}</button></div>`;
  $('nav').innerHTML=NAV.map(([k,l,e])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}"><span>${e}</span>${l}</button>`).join('');
  $('main').innerHTML=({home:vHome,wal:vWal,menu:vMenu,me:vMe})[tab]()}
 
@@ -632,9 +663,10 @@ let pollT=null,lastSig='';
 const sig=c=>c?JSON.stringify([c.pp,c.vouchers,c.offers,c.orders&&c.orders[0],c.promos,c.phone,c.bday,c.bdayY]):'';
 async function pollMe(){if(STAFF_APP||!S.tok||document.hidden||pollMe.busy)return;pollMe.busy=true;try{await pollMe2()}finally{pollMe.busy=false}}
 async function pollMe2(){
- try{const c=await api('me',{token:S.tok});const before=S.me?Number(S.me.points):null;const ch=sig(c)!==sig(S.me);setMe(c);
+ try{const c=await api('me',{token:S.tok});const before=S.me?Number(S.me.points):null,unr=S.me?+S.me.unread:null;const ch=sig(c)!==sig(S.me);setMe(c);
   if(ch){const ae=document.activeElement,typing=ae&&ae.tagName==='INPUT'&&$('main').contains(ae);if(!typing)render();
-   if(before!=null&&Number(c.points)>before)toast(`+${fmtP(Number(c.points)-before)} pikë u shtuan në kuletën tënde!`)}gCheck()}catch(e){}}
+   if(before!=null&&Number(c.points)>before)toast(`+${fmtP(Number(c.points)-before)} pikë u shtuan në kuletën tënde!`)
+   else if(unr!=null&&+c.unread>unr)toast('🔔 Ke një zbritje ose dhuratë të re. Prek “Njoftime”.')}gCheck()}catch(e){}}
 function startPoll(){clearInterval(pollT);pollT=setInterval(STAFF_APP?staffPoll:pollMe,4000)}
 setInterval(()=>{if(!STAFF_APP&&G&&!G.done&&$('ov').classList.contains('show'))pollMe()},1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)(STAFF_APP?staffPoll:pollMe)()});
@@ -673,7 +705,10 @@ document.addEventListener('click',async e=>{
  else if(a==='pback'){pd=null;render();scrollTo(0,mscroll)}
  else if(a==='pq'){const m=MENU.find(x=>x.id==pd);if(!m)return;const q=Math.min(20,Math.max(1,(pqty[m.id]||1)+(+v)));pqty[m.id]=q;
   $('pqr').innerHTML=qrSvg(PQR(m.id,q));$('pqn').textContent=q;$('pqp').textContent='+'+fmtP(Math.round(m.p*q*100)/100)+' pikë'}
- else if(a==='out'){const t=S.tok;S.tok=null;S.me=null;LS.set('wc_tok',null);clearInterval(pollT);render();api('logout',{token:t}).catch(()=>{})}
+ else if(a==='notes'){notesSheet()}
+ else if(a==='pushon'){busy(b,true);try{const r=await pushSync(true);toast(r==='on'?'✅ Njoftimet u aktivizuan. Të njoftojmë për çdo zbritje.':r==='denied'?'Njoftimet u bllokuan. Lejoji te cilësimet e telefonit.':'Njoftimet nuk u aktivizuan.',r==='on');if($('ov').classList.contains('show')&&$('sheet').innerText.includes('Njoftimet'))notesSheet();else render()}catch(x){toast('Njoftimet nuk u aktivizuan në këtë pajisje.',false)}finally{busy(b,false)}}
+ else if(a==='pushno'){try{localStorage.setItem('wc_pushno','1')}catch(_){}render()}
+ else if(a==='out'){await pushOff();const t=S.tok;S.tok=null;S.me=null;LS.set('wc_tok',null);clearInterval(pollT);render();api('logout',{token:t}).catch(()=>{})}
  else if(a==='redeem')await call('redeem',{token:S.tok,product:+v},r=>{setMe(r);render();toast('Urime! Dhurata u shtua te Kuleta.')})
  else if(a==='bday')await call('claimBday',{token:S.tok},r=>{setMe(r);render();toast('Gëzuar ditëlindjen! 🎂 Dhurata të pret te Kuleta.')})
  else if(a==='close')closeS();
@@ -1296,7 +1331,7 @@ document.addEventListener('scroll',e=>{const s=e.target;if(s&&s.id==='mcar')fx(s
   render();return}
  if(S.tok){$('auth').innerHTML=`<img class="biglogo" src="${LOGO2}" alt="Wonder Churros"><p class="sm">Duke hapur kuletën…</p>`;
   try{setMe(await api('me',{token:S.tok}))}catch(e){if(e.message!=='SESSION'){S.me=null}}}
- render();if(S.tok&&S.me)startPoll()})();
+ render();if(S.tok&&S.me){startPoll();pushSync(false).catch(()=>{});if(location.hash==='#notes'){history.replaceState(null,'',location.pathname);notesSheet()}}})();
 </script>
 </body>
 </html>

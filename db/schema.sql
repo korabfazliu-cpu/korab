@@ -250,12 +250,36 @@ create table if not exists churros.cust_discounts(
 alter table churros.sale_discounts drop constraint if exists sale_discounts_kind_check;
 alter table churros.sale_discounts add constraint sale_discounts_kind_check check (kind in ('V','P','O','C'));
 
+-- v24: notifications. What the customer was offered (promotions, gifts, the 1 € offer, their permanent discount) is listed in the app
+-- under the bell; unread = newer than when they last opened it. Phones that allowed it also get a push notification (api/rpc.js).
+alter table churros.customers add column if not exists notes_seen timestamptz;
+create table if not exists churros.push_subs(
+  endpoint text primary key, customer_id uuid not null references churros.customers on delete cascade,
+  p256dh text not null, auth text not null, created_at timestamptz not null default now());
+create index if not exists push_subs_cust on churros.push_subs(customer_id);
+create or replace function churros.notes_rows(p_id uuid) returns table(k text, at timestamptz, title text, body text) language sql stable as $$
+  select 'promo', p.created_at, churros.ptitle(p.kind, p.pct, p.amount, p.title),
+         coalesce(nullif(p.descr,''), case when p.until_date is not null then 'Vlen deri më ' || to_char(p.until_date,'DD.MM.YYYY') || '. ' else '' end || 'Hape te Kuleta dhe tregoje në arkë.')
+    from churros.promos p
+   where p.active and p.created_at > now() - interval '90 days' and (p.until_date is null or p.until_date >= churros.today())
+     and (p.audience = 'all' or exists (select 1 from churros.promo_targets t where t.promo_id = p.id and t.customer_id = p_id))
+  union all
+  select 'gift', v.created_at, v.name, 'Dhuratë në kuletën tënde. Hape te Kuleta dhe tregoje në arkë.'
+    from churros.vouchers v where v.customer_id = p_id and v.created_at > now() - interval '90 days'
+  union all
+  select 'offer', o.created_at, '1 € zbritje për ' || pr.name, 'Aktivizoje te Kuleta kur je në arkë.'
+    from churros.offers o join churros.products pr on pr.id = o.product_id where o.customer_id = p_id and o.used_at is null
+  union all
+  select 'disc', max(d.set_at), 'Zbritje e përhershme për ty', string_agg('−' || d.pct || '% ' || pr.name, ', ' order by pr.name) || '. Aplikohet vetë në arkë kur tregon QR-në.'
+    from churros.cust_discounts d join churros.products pr on pr.id = d.product_id where d.customer_id = p_id group by d.customer_id $$;
+
 create or replace function churros.card(p_id uuid) returns json language sql stable as $$
   select json_build_object(
     'id', c.id, 'mid', c.mid, 'name', c.name, 'surname', c.surname, 'email', c.email, 'phone', c.phone,
     'bday', c.bday, 'bdayY', c.bday_year, 'created', (extract(epoch from c.created_at)*1000)::bigint,
     'pp', coalesce((select json_object_agg(product_id, pts) from churros.points where customer_id = c.id and pts > 0), '{}'::json),
     'disc', coalesce((select json_object_agg(product_id, pct) from churros.cust_discounts where customer_id = c.id), '{}'::json),
+    'unread', (select count(*) from churros.notes_rows(c.id) n where n.at > coalesce(c.notes_seen, c.created_at - interval '1 second')),
     'points', coalesce((select sum(pts) from churros.points where customer_id = c.id), 0),
     'vouchers', coalesce((select json_agg(json_build_object('id',id,'n',name,'v',value,'kind',kind,'code',code) order by id)
                  from churros.vouchers where customer_id = c.id and used_at is null), '[]'::json),
@@ -1443,4 +1467,29 @@ begin
   return public.wc_customer(p_token, p_customer);
 end $$;
 
-insert into churros.meta(k,v) values ('version','23') on conflict (k) do update set v = excluded.v;
+-- Customer: notifications (newest first) and "seen".
+create or replace function public.wc_notes(p_token text) returns json language plpgsql stable as $$
+declare cid uuid := churros.cust(p_token); seen timestamptz;
+begin
+  select coalesce(notes_seen, created_at - interval '1 second') into seen from churros.customers where id = cid;
+  return coalesce((select json_agg(json_build_object('k', k, 't', (extract(epoch from at)*1000)::bigint, 'title', title, 'body', body, 'new', at > seen) order by at desc)
+    from (select * from churros.notes_rows(cid) order by at desc limit 40) z), '[]'::json);
+end $$;
+create or replace function public.wc_notes_seen(p_token text) returns json language plpgsql as $$
+declare cid uuid := churros.cust(p_token);
+begin update churros.customers set notes_seen = now() where id = cid; return json_build_object('ok', true); end $$;
+-- Customer: this phone wants push notifications (or not any more). One phone belongs to the customer last signed in on it.
+create or replace function public.wc_push_sub(p_token text, p_endpoint text, p_p256dh text, p_auth text) returns json language plpgsql as $$
+declare cid uuid := churros.cust(p_token);
+begin
+  if coalesce(p_endpoint,'') !~ '^https://' or length(p_endpoint) > 1000 or coalesce(p_p256dh,'') !~ '^[A-Za-z0-9_-]{40,200}$' or coalesce(p_auth,'') !~ '^[A-Za-z0-9_-]{10,100}$' then
+    raise exception 'INPUT' using errcode='P0001'; end if;
+  insert into churros.push_subs(endpoint, customer_id, p256dh, auth) values (p_endpoint, cid, p_p256dh, p_auth)
+    on conflict (endpoint) do update set customer_id = excluded.customer_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = now();
+  return json_build_object('ok', true);
+end $$;
+create or replace function public.wc_push_unsub(p_token text, p_endpoint text) returns json language plpgsql as $$
+declare cid uuid := churros.cust(p_token);
+begin delete from churros.push_subs where endpoint = p_endpoint and customer_id = cid; return json_build_object('ok', true); end $$;
+
+insert into churros.meta(k,v) values ('version','24') on conflict (k) do update set v = excluded.v;

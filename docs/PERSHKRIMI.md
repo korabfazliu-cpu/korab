@@ -93,8 +93,8 @@ Testi i plotë i një dite pune (21.11.2026): 38/38 kontrolle (shitjet në 4 më
 
 | Pjesa | Si punon |
 |---|---|
-| **Pa pagesë (konsumi i pronarëve)** | Te fatura: "Pa pagesë · konsum i pronarit". Zgjidhet kush e merr (pronari ose një menaxher). Kur e regjistron dikush tjetër, ai person konfirmon me PIN-in e vet. Merr numër porosie dhe fletë termale ("PA PAGESË"), zbret stokun, por **nuk hyn** në të hyra, Z-raport, cash të arkës apo pikë. Shfaqet veç te raporti i ndërrimit, raporti ditor dhe Shitjet. |
-| **Nënmenyja "Konsumi"** | Për pronarin/menaxherin: konsumi pa pagesë sipas periudhës (ky muaj, 7 ditët, muaji i kaluar ose data), sipas personit, sipas produktit, çdo regjistrim; printim i përmbledhjes. Paneli tregon konsumin e muajit. |
+| **Kodi i pronarit (0 €)** | Arka nuk ka buton "pa pagesë". Pronari ose menaxheri hap **"Kodi im"** te /admin në telefon dhe stafi e skanon te arka (kamera ose skaneri USB): fatura del **0.00 €**, pa zgjedhje pagese. Kodi ndërrohet vetë (vlen 5 minuta) dhe përdoret vetëm një herë, prandaj një foto e tij nuk vlen. Porosia merr numër dhe fletë termale ("PA PAGESË"), zbret stokun, por nuk hyn në të hyra, Z-raport, cash të arkës apo pikë. Telefoni i pronarit tregon porosinë sapo regjistrohet. |
+| **Nënmenyja "Konsumi"** | Për pronarin/menaxherin: çfarë është marrë me kodin e pronarit sipas periudhës (ky muaj, 7 ditët, muaji i kaluar ose data), sipas personit, sipas produktit, çdo regjistrim; printim i përmbledhjes. Paneli tregon konsumin e muajit. |
 | **Para hyrje/dalje** | Gjatë ndërrimit: paratë që futen ose nxirren nga arka (kusur nga banka, pagesë furnitorit, kasafortë) me shumë dhe arsye. "Duhet në arkë" = fillimi + cash fiskal + hyrje − dalje. Në raportin e ndërrimit dhe atë ditor. |
 | **Shitjet e ndërrimit** | Edhe stafi i sheh shitjet e ndërrimit të vet: riprinton porosinë/kuponin dhe e shënon shitjen në arkën fiskale. |
 | **Mbaj porosinë** | "⏸ Mbaj" (F4) e lë faturën në pritje dhe shërbehet klienti tjetër; prek porosinë në pritje për ta vazhduar. Paralajmërim para mbylljes nëse ka porosi në pritje. |
@@ -102,7 +102,7 @@ Testi i plotë i një dite pune (21.11.2026): 38/38 kontrolle (shitjet në 4 më
 | **Dita e punës** | Raporti ditor dhe Z-krahasimi përfshijnë gjithçka **nga mbyllja e fundit e ditës**, edhe pas mesnatës. Numri i porosisë rifillon pas mbylljes së ditës (ose në orën 05:00 nëse dita s'është mbyllur). |
 | **Shkurtore** | F9 përfundo · F2 kërko produktin · F4 mbaj porosinë. |
 
-Testi (29.12.2026): 61/61 kontrolle në server dhe 33/33 në shfletues (desktop, tablet, telefon).
+Testi (29.12.2026): 67/67 kontrolle në server dhe 35/35 në shfletues (desktop, tablet, telefon).
 
 ## 3. Rregullat e biznesit (duhen ruajtur njësoj)
 

@@ -1187,36 +1187,66 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- v19: owner consumption, cash in/out, the shift's sales
--- Owners and managers: the people who may take products without paying.
-create or replace function public.wc_owners(p_token text) returns json language plpgsql stable as $$
-declare s churros.staff := churros.staff_of(p_token);
+-- v20: the owner's QR code. An owner or manager opens "Kodi im" in /admin on their phone; the till scans it and the bill is 0 €.
+-- The code changes by itself (valid 5 minutes) and works once, so a photo of it cannot be used again.
+drop function if exists public.wc_owners(text);
+drop function if exists public.wc_owner_take(text, uuid, text, json, text);
+create table if not exists churros.owner_codes(
+  code text primary key, staff_id uuid not null references churros.staff on delete cascade,
+  created_at timestamptz not null default now(), expires_at timestamptz not null,
+  used_at timestamptz, sale_id bigint references churros.sales on delete set null);
+create index if not exists owner_codes_staff on churros.owner_codes(staff_id, created_at desc);
+
+-- The owner's current code (a new one when it is used or about to expire). p_old: the code the phone shows; if it was used, the order comes back.
+create or replace function public.wc_owner_qr(p_token text, p_old text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token, true); c churros.owner_codes; o churros.owner_codes;
 begin
-  return coalesce((select json_agg(json_build_object('id', id, 'name', case when role = 'admin' and lower(name) = 'admin' then 'Pronari' else name end, 'role', role, 'me', id = s.id)
-    order by case role when 'admin' then 0 else 1 end, name) from churros.staff where role in ('admin','manager')), '[]'::json);
+  delete from churros.owner_codes where expires_at < now() - interval '2 days';
+  if p_old is not null then select * into o from churros.owner_codes where code = lower(trim(p_old)) and staff_id = s.id; end if;
+  select * into c from churros.owner_codes where staff_id = s.id and used_at is null and expires_at > now() + interval '90 seconds' order by created_at desc limit 1;
+  if c.code is null then
+    insert into churros.owner_codes(code, staff_id, expires_at) values (encode(gen_random_bytes(8),'hex'), s.id, now() + interval '5 minutes') returning * into c;
+  end if;
+  return json_build_object('qr', 'WONDER-O:' || c.code, 'code', c.code,
+    'exp', (extract(epoch from c.expires_at)*1000)::bigint, 'now', (extract(epoch from now())*1000)::bigint,
+    'name', case when s.role = 'admin' and lower(s.name) = 'admin' then 'Pronari' else s.name end,
+    'used', case when o.used_at is not null and o.sale_id is not null then churros.sale_json(o.sale_id) end);
 end $$;
 
--- An owner or manager takes products without paying. Recorded at the till like a sale (order number, stock), but not revenue,
--- not fiscal and without points. When someone else records it, the owner confirms with their own PIN.
-create or replace function public.wc_owner_take(p_token text, p_owner uuid, p_pin text, p_items json, p_note text) returns json language plpgsql as $$
-declare s churros.staff := churros.staff_of(p_token); o churros.staff; r json; sid bigint;
+create or replace function churros.owner_code_check(p_code text) returns churros.owner_codes language plpgsql as $$
+declare m text[]; c churros.owner_codes;
+begin
+  m := regexp_match(trim(coalesce(p_code,'')), '^WONDER-O:([0-9a-f]{16})$', 'i');
+  if m is null then raise exception 'OCODE' using errcode='P0001'; end if;
+  select * into c from churros.owner_codes where code = lower(m[1]) for update;
+  if c.code is null or not exists (select 1 from churros.staff where id = c.staff_id and role in ('admin','manager')) then raise exception 'OCODE' using errcode='P0001'; end if;
+  if c.used_at is not null then raise exception 'OUSED' using errcode='P0001'; end if;
+  if c.expires_at <= now() then raise exception 'OEXPIRED' using errcode='P0001'; end if;
+  return c;
+end $$;
+
+-- The till scanned an owner's code: whose it is.
+create or replace function public.wc_owner_peek(p_token text, p_code text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token); c churros.owner_codes := churros.owner_code_check(p_code); o churros.staff;
+begin
+  select * into o from churros.staff where id = c.staff_id;
+  return json_build_object('name', case when o.role = 'admin' and lower(o.name) = 'admin' then 'Pronari' else o.name end,
+    'exp', (extract(epoch from c.expires_at)*1000)::bigint);
+end $$;
+
+-- The bill for an owner: 0 € to pay. Recorded at the till like a sale (order number, stock) with the products' value,
+-- but not revenue, not fiscal, without points. The code is used up.
+create or replace function public.wc_owner_take(p_token text, p_code text, p_items json, p_note text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token); c churros.owner_codes; r json; sid bigint;
 begin
   if length(coalesce(p_note,'')) > 200 then raise exception 'INPUT' using errcode='P0001'; end if;
-  select * into o from churros.staff where id = p_owner and role in ('admin','manager');
-  if o.id is null then raise exception 'NOTFOUND' using errcode='P0001'; end if;
-  if o.id <> s.id then
-    if o.locked_until > now() then return json_build_object('error','LOCKED'); end if;
-    if o.pin_hash <> crypt(coalesce(p_pin,''), o.pin_hash) then
-      update churros.staff set fails = case when fails + 1 >= 5 then 0 else fails + 1 end,
-        locked_until = case when fails + 1 >= 5 then now() + interval '15 minutes' else locked_until end where id = o.id;
-      return json_build_object('error','PIN');
-    end if;
-    update churros.staff set fails = 0, locked_until = null where id = o.id;
-  end if;
+  c := churros.owner_code_check(p_code);
   perform set_config('wc.owner_ok', '1', true);
   r := public.wc_sale_create(p_token, null, p_items, '[]'::json, 'owner', null);
   perform set_config('wc.owner_ok', '', true);
   sid := (r->'sale'->>'id')::bigint;
-  update churros.sales set owner_id = o.id, note = nullif(trim(coalesce(p_note,'')),''), fiscal_status = 'none' where id = sid;
+  update churros.sales set owner_id = c.staff_id, note = nullif(trim(coalesce(p_note,'')),''), fiscal_status = 'none' where id = sid;
+  update churros.owner_codes set used_at = now(), sale_id = sid where code = c.code;
   return churros.sale_json(sid);
 end $$;
 
@@ -1273,4 +1303,4 @@ begin
   insert into churros.meta(k, v) values ('stock_v19', '1');
 end $$;
 
-insert into churros.meta(k,v) values ('version','19') on conflict (k) do update set v = excluded.v;
+insert into churros.meta(k,v) values ('version','20') on conflict (k) do update set v = excluded.v;

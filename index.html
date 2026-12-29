@@ -408,44 +408,62 @@ main.wide{max-width:1280px}
 .forme{align-self:flex-start;background:#fdeef5;color:#7C421C;border:1.5px solid #7C421C;border-radius:999px;font-size:11.5px;font-weight:800;padding:1px 8px;margin:2px 0 4px}
 </style>
 <style id="skinweb">
-/* "web" look for the customer app, like wonderchurros.com: white header, Shrikhand headings in brown, Poppins text,
-   pink (#FDC3D9) and pale pink (#FFF1F6) fields, soft cards, uppercase pill buttons. On with ?skin=web, off with ?skin=old. */
-body.skin-web{--pink:#FDC3D9;--pink2:#F6A9C9;--bg:#FFF1F6;--card:#fff;--text:#2E1A0F;--muted:#8a6a5c;--line:#F6D3E3;--btn:#7C421C;--btnt:#fff;--on:#7C421C;color-scheme:light;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;background:#FFF1F6;color:#2E1A0F}
+/* The customer app's look ("web"): the clean style of wonderchurros.com (white header, Shrikhand headings in brown,
+   Poppins text, pink fields, soft cards) with the playful touches of the first app (chocolate drips, the brown Wonder card,
+   candy buttons that press down). Large, clear text for every age. ?skin=old brings back the first look. */
+body.skin-web{--pink:#FDC3D9;--pink2:#F6A9C9;--bg:#FFF1F6;--card:#fff;--text:#2E1A0F;--muted:#7d5a4b;--line:#F6D3E3;--btn:#7C421C;--btnt:#fff;--on:#7C421C;color-scheme:light;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;background:#FFF1F6;color:#2E1A0F;font-size:16px}
 body.skin-web::before{background:#fff}
-.skin-web header{background:#fff;box-shadow:0 1px 0 rgba(124,66,28,.08)}
-.skin-web header img{height:40px}.skin-web header::after{display:none}
-.skin-web .fancy,.skin-web .ptitle,.skin-web h3,.skin-web .hero h2,.skin-web #auth h1,.skin-web .dh b,.skin-web .sheet h2,.skin-web .ctile b,.skin-web .dimg+h2{font-family:"Shrikhand",Georgia,serif!important;font-weight:400!important;color:#7C421C;text-shadow:none!important;letter-spacing:-.01em}
-.skin-web .ptitle{font-size:40px;text-align:left;margin:6px 2px 16px;line-height:1.05}.skin-web .ptitle::after{display:none}
-.skin-web h3{font-size:25px;margin:28px 2px 12px;line-height:1.1}.skin-web h3::after{display:none}
-.skin-web .card{border:0!important;border-radius:24px;box-shadow:0 6px 22px rgba(124,66,28,.08)}
-.skin-web .card.tkt{border:2px dashed #F2A9C7!important;box-shadow:none}
-.skin-web .hero{background:#FDC3D9!important;color:#7C421C!important;border:0!important;box-shadow:none!important;border-radius:28px}
+.skin-web header{background:#fff}
+.skin-web header img{height:40px}
+/* chocolate drips under the white header */
+.skin-web header::after{height:18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='18' viewBox='0 0 140 18'%3E%3Cg fill='%237C421C'%3E%3Crect width='140' height='4'/%3E%3Crect x='18' width='9' height='16' rx='4.5'/%3E%3Crect x='58' width='7' height='10' rx='3.5'/%3E%3Crect x='96' width='10' height='13' rx='5'/%3E%3Crect x='124' width='6' height='8' rx='3'/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0/140px 18px}
+/* headings: Shrikhand, brown */
+.skin-web .fancy,.skin-web .ptitle,.skin-web h3,.skin-web .hero h2,.skin-web #auth h1,.skin-web .dh b,.skin-web .sheet h2,.skin-web .ctile b,.skin-web .pname{font-family:"Shrikhand",Georgia,serif!important;font-weight:400!important;color:#7C421C;text-shadow:none!important;letter-spacing:-.005em}
+.skin-web .ptitle{font-size:40px;text-align:left;margin:10px 2px 16px;line-height:1.05}.skin-web .ptitle::after{display:none}
+.skin-web h3{font-size:24px;margin:28px 2px 12px;line-height:1.15}
+.skin-web h3::after{height:4px;background:repeating-linear-gradient(90deg,#F6A9C9 0 10px,transparent 10px 17px);opacity:1}
+.skin-web .mut{color:#7d5a4b;font-size:14px}
+/* cards: white and soft */
+.skin-web .card{border:0!important;border-radius:24px;box-shadow:0 6px 22px rgba(124,66,28,.09)}
+.skin-web .card.tkt{border:2px dashed #E994B9!important;box-shadow:none;background:#fff}
+/* home hero pink; the wallet card brown with the QR (strong contrast at the till) */
+.skin-web .hero{background:#FDC3D9!important;color:#7C421C!important;border:0!important;border-radius:28px;box-shadow:0 5px 0 #F2A2C4!important}
 .skin-web .hero .mut,.skin-web .hero span{color:#7C421C}
-.skin-web .hero .how{background:#fff;color:#7C421C}
-.skin-web .hero .lvt{color:#1d7a3a;background:#fff}.skin-web .hero .lvt::before{background:#1d9a4a}
-.skin-web .hqr{box-shadow:0 6px 18px rgba(124,66,28,.15)}
-.skin-web .btn{text-transform:uppercase;letter-spacing:.06em;font-size:14px;font-weight:700;padding:14px 22px;box-shadow:none}
-.skin-web .btn.sm{padding:9px 16px;font-size:12px}
-.skin-web .btn.ghost{border:2px solid #7C421C;color:#7C421C;background:transparent}
+.skin-web .hero:has(.hqr){background:#7C421C!important;color:#fff!important;box-shadow:0 6px 0 #5a2f12!important}
+.skin-web .hero:has(.hqr) h2,.skin-web .hero:has(.hqr) .fancy,.skin-web .hero:has(.hqr) .mut,.skin-web .hero:has(.hqr) span,.skin-web .hero:has(.hqr) b{color:#fff!important}
+.skin-web .hero:has(.hqr) .bar{background:rgba(255,255,255,.25)}.skin-web .hero:has(.hqr) .bar i{background:#FDC3D9}
+.skin-web .hero .lvt,.skin-web .hero:has(.hqr) .lvt{color:#1d7a3a!important;background:#fff}.skin-web .hero .lvt::before{background:#1d9a4a}
+.skin-web .hero .how{background:#fff;color:#7C421C!important}
+.skin-web .hqr{box-shadow:0 4px 0 rgba(0,0,0,.25)}
+/* candy buttons: pill, uppercase, press down */
+.skin-web .btn{text-transform:uppercase;letter-spacing:.06em;font-size:14px;font-weight:700;padding:14px 22px;min-height:48px;box-shadow:0 4px 0 #4f2a10;transition:transform .08s,box-shadow .08s}
+.skin-web .btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #4f2a10}
+.skin-web .btn.sm{padding:9px 16px;font-size:12.5px;min-height:38px;box-shadow:0 3px 0 #4f2a10}
+.skin-web .btn.ghost{border:2px solid #7C421C;color:#7C421C;background:#fff;box-shadow:0 3px 0 #E9B3CB}
 .skin-web .hero .btn{background:#7C421C;color:#fff}
-.skin-web .badge{background:#fff;color:#7C421C;border:0;text-shadow:none;font-family:"Poppins",sans-serif;font-weight:700;box-shadow:0 2px 10px rgba(124,66,28,.1)}
-.skin-web .ribbon{background:#fff!important;color:#7C421C!important;border:0!important;box-shadow:0 2px 10px rgba(124,66,28,.14)!important;text-transform:uppercase;letter-spacing:.08em;font-size:12px!important;font-weight:700;padding:5px 12px;text-shadow:none}
-.skin-web .ctile{border:0!important;box-shadow:none!important;border-radius:28px}.skin-web .ctile b{color:#fff;font-size:26px}
+.skin-web .hero:has(.hqr) .btn{background:#FDC3D9;color:#7C421C;box-shadow:0 4px 0 #c98aa6}
+/* prices and labels */
+.skin-web .badge{background:#FDC3D9;color:#7C421C;border:0;text-shadow:none;font-family:"Poppins",sans-serif;font-weight:800}
+.skin-web .ribbon{background:#7C421C!important;color:#fff!important;border:2px solid #fff!important;box-shadow:0 3px 0 rgba(124,66,28,.3)!important;text-transform:uppercase;letter-spacing:.06em;font-size:12.5px!important;font-weight:700;padding:4px 12px;text-shadow:none}
+/* menu */
+.skin-web .ctile{border:0!important;border-radius:28px;box-shadow:0 5px 0 rgba(124,66,28,.28)!important}.skin-web .ctile b{color:#fff;font-size:27px}
 .skin-web .go2{background:#fff;color:#7C421C}
-.skin-web #nav{box-shadow:0 10px 30px rgba(124,66,28,.16)}.skin-web #nav .on{background:#FDC3D9;color:#7C421C}
-.skin-web .dback{box-shadow:none;border:0;background:#fff}
-.skin-web .dfoot{border:0!important;box-shadow:none!important;background:#FDC3D9!important}.skin-web .dfoot .badge{background:#7C421C;color:#fff}
-.skin-web .dimg{border:0!important;box-shadow:none!important;background:#FDC3D9!important;border-radius:28px}
 .skin-web .mi .th{border:0;background:#FDC3D9;border-radius:20px}
-.skin-web a.wolt{box-shadow:none;border-radius:24px}
-.skin-web #auth{background:#FFF1F6!important}
-.skin-web #auth .blob{background:#FDC3D9}
-.skin-web #auth input{box-shadow:0 0 0 2px #F6D3E3}
+.skin-web .dback{box-shadow:0 3px 0 #E9B3CB;border:0;background:#fff}
+.skin-web .dimg{border:0!important;box-shadow:0 5px 0 #F2A2C4!important;background:#FDC3D9!important;border-radius:28px}
+.skin-web .dfoot{border:0!important;box-shadow:0 5px 0 #F2A2C4!important;background:#FDC3D9!important;border-radius:24px}.skin-web .dfoot .badge{background:#7C421C;color:#fff}
+/* navigation, Wolt, sheets, sign-in */
+.skin-web #nav{box-shadow:0 10px 30px rgba(124,66,28,.16),0 0 0 2px #F6D3E3}.skin-web #nav .on{background:#FDC3D9;color:#7C421C}
+.skin-web #nav button{font-size:12px}
+.skin-web a.wolt{border-radius:24px;box-shadow:0 4px 0 #0077a8}
 .skin-web .sheet{background:#FFF1F6}
 .skin-web .bellb{background:#FFF1F6}
 .skin-web .cdisc{border:0;background:#e9f7ee}
+.skin-web #auth{background:#FFF1F6!important}
+.skin-web #auth input{box-shadow:0 0 0 2px #F6D3E3;font-size:16px}
 .skin-web .slw .sl img,.skin-web .sl.ph img{border-radius:24px}
-.skin-web input[type=text],.skin-web input[type=tel],.skin-web input[type=date],.skin-web input[type=email],.skin-web input[type=password]{border-radius:14px}
+.skin-web input[type=text],.skin-web input[type=tel],.skin-web input[type=date],.skin-web input[type=email],.skin-web input[type=password]{border-radius:14px;font-size:16px}
+@media (prefers-reduced-motion:reduce){.skin-web .btn{transition:none}}
 </style>
 </head>
 <body>

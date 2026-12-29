@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SCHEMA_VERSION = '18';
+const SCHEMA_VERSION = '19';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -43,7 +43,7 @@ const FN = {
   codePeek:      ['wc_code_peek',     ['token', 'code'], ['text', 'text']],
   saleCreate:    ['wc_sale_create',   ['token', 'customer', 'items', 'codes', 'pay', 'cash'], ['text', 'uuid', 'json', 'json', 'text', 'numeric']],
   sales:         ['wc_sales',         ['token', 'day'], ['text', 'date']],
-  saleVoid:      ['wc_sale_void',     ['token', 'id'], ['text', 'bigint']],
+  saleVoid:      ['wc_sale_void',     ['token', 'id', 'reason'], ['text', 'bigint', 'text']],
   saleFiscal:    ['wc_sale_fiscal',   ['token', 'id', 'no'], ['text', 'bigint', 'text']],
   dashboard:     ['wc_dashboard',     ['token'], ['text']],
   customers:     ['wc_customers',     ['token', 'q'], ['text', 'text']],
@@ -68,6 +68,11 @@ const FN = {
   recipeItemSet: ['wc_recipe_item_set', ['token', 'item', 'items'], ['text', 'bigint', 'json']],
   recipeSet:     ['wc_recipe_set',    ['token', 'product', 'items'], ['text', 'int', 'json']],
   delStaff:      ['wc_del_staff',     ['token', 'id'], ['text', 'uuid']],
+  owners:        ['wc_owners',        ['token'], ['text']],
+  ownerTake:     ['wc_owner_take',    ['token', 'owner', 'pin', 'items', 'note'], ['text', 'uuid', 'text', 'json', 'text']],
+  ownerUse:      ['wc_owner_use',     ['token', 'from', 'to'], ['text', 'date', 'date']],
+  shiftSales:    ['wc_shift_sales',   ['token'], ['text']],
+  cashMove:      ['wc_cash_move',     ['token', 'kind', 'amount', 'note'], ['text', 'text', 'numeric', 'text']],
 };
 
 let ready = null;

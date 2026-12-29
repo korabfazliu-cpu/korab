@@ -483,7 +483,7 @@ declare s churros.staff := churros.staff_of(p_token, true); v churros.staff;
 begin
   perform churros.check_pin(p_pin);
   select * into v from churros.staff where id = p_id;
-  if v.id is null or v.role = 'admin' or v.id = s.id or (v.role = 'manager' and s.role <> 'admin') then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if v.id is null or v.id = s.id or (v.role in ('manager','admin') and s.role <> 'admin') then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
   update churros.staff set pin_hash = crypt(p_pin, gen_salt('bf')), fails = 0, locked_until = null where id = v.id;
   delete from churros.sessions where staff_id = v.id;
   return public.wc_staff_list(p_token);
@@ -905,8 +905,8 @@ drop function if exists public.wc_add_staff(text,text,text);
 create or replace function public.wc_add_staff(p_token text, p_name text, p_pin text, p_role text) returns json language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token, true); r text := coalesce(nullif(p_role,''),'staff');
 begin
-  if r not in ('staff','manager') then raise exception 'INPUT' using errcode='P0001'; end if;
-  if r = 'manager' and s.role <> 'admin' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if r not in ('staff','manager','admin') then raise exception 'INPUT' using errcode='P0001'; end if;
+  if r in ('manager','admin') and s.role <> 'admin' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
   if coalesce(trim(p_name),'') = '' or length(p_name) > 40 or lower(trim(p_name)) = 'admin' then raise exception 'NAME' using errcode='P0001'; end if;
   perform churros.check_pin(p_pin);
   if exists (select 1 from churros.staff where lower(name) = lower(trim(p_name))) then raise exception 'EXISTS' using errcode='P0001'; end if;
@@ -914,12 +914,25 @@ begin
   return public.wc_staff_list(p_token);
 end $$;
 
+-- Rename a user (the name is also what they log in with). Owners rename anyone, themselves too; managers rename staff.
+create or replace function public.wc_staff_rename(p_token text, p_id uuid, p_name text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token, true); v churros.staff; n text := trim(coalesce(p_name,''));
+begin
+  select * into v from churros.staff where id = p_id;
+  if v.id is null or (s.role <> 'admin' and (v.role <> 'staff')) then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if n = '' or length(n) > 40 or lower(n) = 'admin' then raise exception 'NAME' using errcode='P0001'; end if;
+  if exists (select 1 from churros.staff where lower(name) = lower(n) and id <> v.id) then raise exception 'EXISTS' using errcode='P0001'; end if;
+  update churros.staff set name = n where id = v.id;
+  return public.wc_staff_list(p_token);
+end $$;
+
 create or replace function public.wc_del_staff(p_token text, p_id uuid) returns json language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token, true); v churros.staff;
 begin
   select * into v from churros.staff where id = p_id;
-  if v.id is null or v.role = 'admin' or v.id = s.id then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
-  if v.role = 'manager' and s.role <> 'admin' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if v.id is null or v.id = s.id then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if v.role in ('manager','admin') and s.role <> 'admin' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if v.role = 'admin' and (select count(*) from churros.staff where role = 'admin') < 2 then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
   delete from churros.sessions where staff_id = v.id;
   delete from churros.staff where id = v.id;
   return public.wc_staff_list(p_token);
@@ -1303,4 +1316,4 @@ begin
   insert into churros.meta(k, v) values ('stock_v19', '1');
 end $$;
 
-insert into churros.meta(k,v) values ('version','20') on conflict (k) do update set v = excluded.v;
+insert into churros.meta(k,v) values ('version','21') on conflict (k) do update set v = excluded.v;

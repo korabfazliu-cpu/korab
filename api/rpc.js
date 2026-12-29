@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SCHEMA_VERSION = '19';
+const SCHEMA_VERSION = '20';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -68,8 +68,9 @@ const FN = {
   recipeItemSet: ['wc_recipe_item_set', ['token', 'item', 'items'], ['text', 'bigint', 'json']],
   recipeSet:     ['wc_recipe_set',    ['token', 'product', 'items'], ['text', 'int', 'json']],
   delStaff:      ['wc_del_staff',     ['token', 'id'], ['text', 'uuid']],
-  owners:        ['wc_owners',        ['token'], ['text']],
-  ownerTake:     ['wc_owner_take',    ['token', 'owner', 'pin', 'items', 'note'], ['text', 'uuid', 'text', 'json', 'text']],
+  ownerQr:       ['wc_owner_qr',      ['token', 'old'], ['text', 'text']],
+  ownerPeek:     ['wc_owner_peek',    ['token', 'code'], ['text', 'text']],
+  ownerTake:     ['wc_owner_take',    ['token', 'code', 'items', 'note'], ['text', 'text', 'json', 'text']],
   ownerUse:      ['wc_owner_use',     ['token', 'from', 'to'], ['text', 'date', 'date']],
   shiftSales:    ['wc_shift_sales',   ['token'], ['text']],
   cashMove:      ['wc_cash_move',     ['token', 'kind', 'amount', 'note'], ['text', 'text', 'numeric', 'text']],

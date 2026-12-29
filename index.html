@@ -226,7 +226,8 @@ select{width:100%;padding:12px;border-radius:12px;border:2px solid var(--line);b
 .shbar .shb{display:flex;gap:6px;flex-wrap:wrap}
 .shgate{max-width:520px;margin:20px auto;text-align:center}.shgate input{text-align:center;font-size:22px}.shic{font-size:44px}
 .own-c{--c:#8E5BA8}.ch-owner{background:#8E5BA8;fill:#8E5BA8}.fb.own{background:#f1e6f7;color:#6b3d86}
-.btn.ownbtn{width:100%;justify-content:center;margin:2px 0 10px;border-style:dashed;color:#6b3d86;border-color:#c9a9db}
+.bown{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#f1e6f7;border:2px solid #c9a9db;margin:0 0 6px}.bown .t{flex:1;display:flex;flex-direction:column}.bown i{font-style:normal;font-size:12.5px;opacity:.8}.bown .oi{font-size:24px}
+.myqr{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}.myqr .qbox{background:#fff;padding:14px;border-radius:18px;width:min(78vw,320px)}.myqr .qbox svg{width:100%;height:auto;display:block}.myqr .cd{font-weight:800;font-variant-numeric:tabular-nums}.myqr .used{background:#e3f5e8;color:#1d7a3a;border-radius:14px;padding:10px 12px;font-weight:700;width:100%}
 .held{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:8px;border-radius:14px;background:#fff6e0;border:2px dashed #e6c47a}.held .hi{display:inline-flex;align-items:center;gap:2px}.held .hi .chp{background:#fff}.held .hx{border:0;background:none;font:inherit;font-size:18px;line-height:1;cursor:pointer;color:#8a5a00;padding:0 6px;min-height:32px}
 .bhd{display:flex;gap:10px;align-items:center}.ownl{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.ownl .chp{padding:10px 16px;font-size:15px}
 .mvl{font-size:13px;opacity:.85}.drange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0 12px}.drange label{display:flex;flex-direction:column;font-size:12.5px;font-weight:700;gap:2px}.drange input{margin:0!important;max-width:170px}
@@ -468,7 +469,7 @@ const NAV=[['home','Start','🏠'],['wal','Kuleta','👛'],['menu','Menu','🍩'
 const IC={home:'<svg viewBox="0 0 24 24"><path class="ih" d="M3.5 11 12 3.5 20.5 11V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg>',wal:'<svg viewBox="0 0 24 24"><path d="M6 6h11a2 2 0 0 1 2 2"/><rect x="3" y="6" width="18" height="14" rx="3"/><rect x="14" y="11" width="7" height="4" rx="2"/><circle cx="16.6" cy="13" r=".6"/></svg>',menu:'<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',me:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>'};NAV.forEach(n=>n[2]=IC[n[0]]);
 const STAFF_APP=/^\/admin(\/|$)/.test(location.pathname)||location.hash==='#admin';
 // ---- connection with the server (/api/rpc) ----
-const ERR={PIN:'PIN-i nuk është i saktë.',LOCKED:'Shumë përpjekje të gabuara. Provo përsëri pas 15 minutash.',NOTFOUND:'Nuk u gjet.',EMAIL:'Shkruaj një email të vlefshëm.',NAME:'Shkruaj emrin dhe mbiemrin.',EXISTS:'Ky email është i regjistruar tashmë.',NAMEEXISTS:'Ky emër ekziston tashmë.',NOSHIFT:'Arka është e mbyllur. Hape arkën për të shitur.',SHIFTOTHER:'Arka është e hapur nga një staf tjetër.',SHIFTOPEN:'Arka është hapur tashmë nga dikush tjetër. Rifresko.',ZREPORT:'Printo Z-raportin nga arka fiskale dhe raportin ditor para mbylljes së ditës.',SAUCES:'Zgjidh dip-et për çdo produkt.',SESSION:'Seanca skadoi. Hyr përsëri.',FORBIDDEN:'Nuk ke qasje.',INPUT:'Të dhëna të pavlefshme.',UNDO:'Kjo blerje nuk mund të anulohet më.',USED:'Ky kod është shfrytëzuar tashmë.',EXPIRED:'Oferta ka skaduar.',PHONE:'Shkruaj një numër të vlefshëm, p.sh. +383 44 123 456.',DATE:'Data nuk është e vlefshme.',OLDPIN:'PIN-i aktual nuk është i saktë.',PCT:'Shkruaj përqindjen (1–100).',AMOUNT:'Shkruaj shumën në € (deri 500).',TARGETS:'Zgjidh të paktën një klient.',DONE:'Admini është krijuar tashmë.',CODE:'Ky kod nuk është i vlefshëm.',EMPTY:'Shporta është bosh.',PAY:'Zgjidh mënyrën e pagesës.',CASH:'Paratë e marra janë më pak se totali.',OTHERCUST:'Kodet duhet të jenë të të njëjtit klient.',NOTFOUND:'Klienti nuk u gjet.',SETUPCODE:'Kodi i konfigurimit nuk është i saktë.',NET:'S\'ka lidhje me serverin. Kontrollo internetin.',NODB:'Baza e të dhënave nuk është lidhur ende.',SERVER:'Gabim në server. Provo përsëri.',REASON:'Shkruaj arsyen (të paktën 3 shkronja).'};
+const ERR={PIN:'PIN-i nuk është i saktë.',LOCKED:'Shumë përpjekje të gabuara. Provo përsëri pas 15 minutash.',NOTFOUND:'Nuk u gjet.',EMAIL:'Shkruaj një email të vlefshëm.',NAME:'Shkruaj emrin dhe mbiemrin.',EXISTS:'Ky email është i regjistruar tashmë.',NAMEEXISTS:'Ky emër ekziston tashmë.',NOSHIFT:'Arka është e mbyllur. Hape arkën për të shitur.',SHIFTOTHER:'Arka është e hapur nga një staf tjetër.',SHIFTOPEN:'Arka është hapur tashmë nga dikush tjetër. Rifresko.',ZREPORT:'Printo Z-raportin nga arka fiskale dhe raportin ditor para mbylljes së ditës.',SAUCES:'Zgjidh dip-et për çdo produkt.',SESSION:'Seanca skadoi. Hyr përsëri.',FORBIDDEN:'Nuk ke qasje.',INPUT:'Të dhëna të pavlefshme.',UNDO:'Kjo blerje nuk mund të anulohet më.',USED:'Ky kod është shfrytëzuar tashmë.',EXPIRED:'Oferta ka skaduar.',PHONE:'Shkruaj një numër të vlefshëm, p.sh. +383 44 123 456.',DATE:'Data nuk është e vlefshme.',OLDPIN:'PIN-i aktual nuk është i saktë.',PCT:'Shkruaj përqindjen (1–100).',AMOUNT:'Shkruaj shumën në € (deri 500).',TARGETS:'Zgjidh të paktën një klient.',DONE:'Admini është krijuar tashmë.',CODE:'Ky kod nuk është i vlefshëm.',EMPTY:'Shporta është bosh.',PAY:'Zgjidh mënyrën e pagesës.',CASH:'Paratë e marra janë më pak se totali.',OTHERCUST:'Kodet duhet të jenë të të njëjtit klient.',NOTFOUND:'Klienti nuk u gjet.',SETUPCODE:'Kodi i konfigurimit nuk është i saktë.',NET:'S\'ka lidhje me serverin. Kontrollo internetin.',NODB:'Baza e të dhënave nuk është lidhur ende.',SERVER:'Gabim në server. Provo përsëri.',REASON:'Shkruaj arsyen (të paktën 3 shkronja).',OCODE:'Ky kod pronari nuk vlen.',OUSED:'Ky kod pronari është përdorur. Pronari hap kodin e ri në telefon.',OEXPIRED:'Kodi i pronarit ka skaduar. Pronari hap kodin e ri në telefon.'};
 const errText=e=>ERR[e&&e.message]||(e&&e.message&&e.message!=='SERVER'&&/^[A-Z]+$/.test(e.message)?'Ndodhi një gabim ('+e.message+'). Rifresko faqen dhe provo sërish.':ERR.SERVER);
 // A page left open keeps old code after a new version is published: offer a refresh as soon as the server says so.
 let APPV=null,NEWV=false;
@@ -818,7 +819,7 @@ function stQR(){const cats=[...new Set([...CATS,...MENU.map(m=>m.c)])].filter(c=
  +cats.map(c=>`<h3 class="qcat">${esc(c)}</h3><div class="qgrid">${MENU.filter(m=>m.c===c&&m.p).map(m=>`<div class="qcard"><div class="qimg">${qrSvg(PQR(m.id))}</div><b>${esc(m.n)}</b><span>${K(m.p)} · ${fmtP(m.p)} pikë</span><i>WONDER-P:${m.id}</i></div>`).join('')}</div>`).join('')}
 
 function renderStaff(){const adm=isAdm();
- $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><b style="align-self:center">${isOwner()?'Pronar':esc(ST.name||'Staf')}${db.role&&db.role.t==='manager'?' · Menaxher':''}</b><button data-a="st_out"><span>⎋</span>Dil</button></div>`;
+ $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><b style="align-self:center">${isOwner()?'Pronar':esc(ST.name||'Staf')}${db.role&&db.role.t==='manager'?' · Menaxher':''}</b>${adm?'<button data-a="st_myqr"><span>▦</span>Kodi im</button>':''}<button data-a="st_out"><span>⎋</span>Dil</button></div>`;
  const tabs=adm?[['dash','Paneli'],['pos','Arka'],['sales','Shitjet'],['own','Konsumi'],['stock','Stoku'],['arka','Pikë'],['kl','Klientët'],['promo','Ofertat'],['staf','Stafi'],['qr','QR']]:[['pos','Arka']];
  if(!tabs.some(t=>t[0]===st.tab))st.tab='pos';$('main').classList.toggle('wide',st.tab==='pos'||st.tab==='sales'||st.tab==='dash'||st.tab==='stock'||st.tab==='own');
  let h=`<div class="tabs">${tabs.map(([k,l])=>`<button class="${st.tab===k?'on':''}" data-a="st_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -897,9 +898,9 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
  else if(a==='st_sxm'){if(PS){const i=PS.sel.lastIndexOf(v);if(i>=0)PS.sel.splice(i,1);sauceSheet()}}
  else if(a==='st_sclr'){if(PS){PS.sel=[];sauceSheet()}}
  else if(a==='st_sok'){if(PS&&PS.sel.length===PS.need){POS.cart.push({id:PS.id,q:PS.q,s:PS.sel.slice()});PS=null;closeS();posRefresh()}}
- else if(a==='st_pclearall'){POS={...POS,cart:[],cust:null,codes:[],cash:''};st.msg='';render()}
+ else if(a==='st_pclearall'){POS={...POS,cart:[],cust:null,codes:[],cash:'',own:null};st.msg='';render()}
  else if(a==='st_pnocust'){if(POS.codes.length){say('Hiqi fillimisht dhuratat/zbritjet e këtij klienti.',true);return}POS.cust=null;posRefresh('bill')}
- else if(a==='st_pfindc'){const q=val('pcq');if(!q)return;if(/^WONDER/i.test(q)){onScan(q);return}const c=await run('find',{token:ST.tok,q});if(!c){say('Nuk u gjet klient me këtë ID, email ose telefon.',true);return}POS.cust=c;st.msg='';render()}
+ else if(a==='st_pfindc'){const q=val('pcq');if(!q)return;if(/^WONDER/i.test(q)){onScan(q);return}const c=await run('find',{token:ST.tok,q});if(!c){say('Nuk u gjet klient me këtë ID, email ose telefon.',true);return}if(POS.own){say('Kjo faturë është e pronarit (0 €).',true);return}POS.cust=c;st.msg='';render()}
  else if(a==='st_pdelcode'){POS.codes.splice(+v,1);posRefresh('bill')}
  else if(a==='st_ppay'){POS.pay=v;posRefresh('bill');if(isCashPay(v)&&$('pcash'))$('pcash').focus()}
  else if(a==='st_pcashq'){const T=posTotals();POS.cash=v==='exact'?T.tot.toFixed(2):String(v);posRefresh('bill')}
@@ -907,6 +908,8 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
  else if(a==='st_psell'){const T=posTotals(),pe=m=>{const e=$('pse');if(e)e.textContent=m};
   if(!POS.cart.length){pe('Shporta është bosh.');return}
   const bad=T.ds.find(d=>d.type==='gift'&&!(+d.value>0)&&!(d.a>0));if(bad){pe('Shkruaj vlerën në € të dhuratës "'+bad.title+'".');return}
+  if(POS.own){let r;try{r=await run('ownerTake',{token:ST.tok,code:POS.own.code,items:POS.cart.map(l=>({id:l.id,qty:l.q,sauces:l.s||null})),note:null})}catch(x){if(/^O(USED|EXPIRED|CODE)$/.test(x.message)){POS.own=null;posRefresh('all');say(errText(x),true);return}throw x}
+   POS={...POS,cart:[],cust:null,codes:[],cash:'',q:'',cat:'all',own:null};st.msg='';st.lastSale=r;st.shift=await api('shiftCurrent',{token:ST.tok}).catch(()=>st.shift);render();saleSheet(r,true);if(AUTOPRINT)printOrder(r);return}
   if(isCashPay(POS.pay)&&POS.cash&&!(T.cash>=T.tot)){pe('Paratë e marra janë më pak se totali.');return}
   const r=await run('saleCreate',{token:ST.tok,customer:POS.cust?POS.cust.id:null,items:POS.cart.map(l=>({id:l.id,qty:l.q,sauces:l.s||null})),codes:T.ds.map(d=>({code:d.code,amount:d.type==='gift'&&!(+d.value>0)?d.a:null})),pay:POS.pay,cash:isCashPay(POS.pay)&&POS.cash?T.cash:null});
   POS={...POS,cart:[],cust:null,codes:[],cash:'',q:'',cat:'all'};st.msg='';st.lastSale=r.sale;st.shift=await api('shiftCurrent',{token:ST.tok}).catch(()=>st.shift);render();saleSheet(r.sale,true);if(AUTOPRINT)printOrder(r.sale)}
@@ -914,11 +917,8 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
  else if(a==='st_hold'){posHold()}
  else if(a==='st_hres'){await posResume(+v)}
  else if(a==='st_hdel'){if(!confirm('Ta fshijmë këtë porosi në pritje?'))return;HELD.splice(+v,1);saveHeld();posRefresh('bill')}
- else if(a==='st_own'){if(POS.cust||POS.codes.length){say('Hiqe klientin dhe zbritjet: konsumi i pronarit nuk merr pikë as zbritje.',true);return}OWN={list:null,sel:null,note:''};sheet('<p class="mut">Duke ngarkuar…</p>');OWN.list=await api('owners',{token:ST.tok});const me=OWN.list.find(o=>o.me);OWN.sel=me?me.id:(OWN.list.length===1?OWN.list[0].id:null);ownSheet()}
- else if(a==='st_ownsel'){if(!OWN)return;OWN.note=val('ownnote');OWN.sel=v;ownSheet();setTimeout(()=>{const i=$('ownpin');if(i)i.focus()},50)}
- else if(a==='st_owndo'){if(!OWN||!OWN.sel)return;const sel=OWN.list.find(o=>o.id===OWN.sel),pin=val('ownpin');if(sel&&!sel.me&&!/^\d{4,6}$/.test(pin)){$('owe').textContent='Shkruaj PIN-in e '+sel.name+' për konfirmim.';return}
-  const r=await run('ownerTake',{token:ST.tok,owner:OWN.sel,pin:sel&&!sel.me?pin:null,items:POS.cart.map(l=>({id:l.id,qty:l.q,sauces:l.s||null})),note:val('ownnote')});
-  OWN=null;POS={...POS,cart:[],cust:null,codes:[],cash:'',q:'',cat:'all'};st.lastSale=r;st.shift=await api('shiftCurrent',{token:ST.tok}).catch(()=>st.shift);render();saleSheet(r,true);if(AUTOPRINT)printOrder(r)}
+ else if(a==='st_myqr'){MQ={};myQrSheet();myQrLoad()}
+ else if(a==='st_pnoown'){POS.own=null;posRefresh('all')}
  else if(a==='st_shsales'){sheet('<p class="mut">Duke ngarkuar…</p>');st.shiftSales=await api('shiftSales',{token:ST.tok});shiftSalesSheet()}
  else if(a==='st_cash'){st.shift=await api('shiftCurrent',{token:ST.tok});CM={k:'out'};cashSheet()}
  else if(a==='st_cmk'){if(CM){CM.k=v;document.querySelectorAll('[data-a=st_cmk]').forEach(x=>x.classList.toggle('on',x.dataset.v===v))}}
@@ -935,7 +935,7 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
  else if(a==='st_shdo'){const c=num(val('shn'));if(c==null||!(c>=0)){$('she').textContent='Shkruaj paratë e numëruara.';return}
   if(POS.cart.length&&!confirm('Fatura ka produkte të pa shitura. Të vazhdojmë?'))return;
   if(v==='end'&&!(DC&&DC.z&&DC.rep)){$('she').textContent='Printo Z-raportin dhe raportin ditor para mbylljes.';return}
-  const h=await run('shiftClose',{token:ST.tok,counted:c,note:val('shnote'),end:v==='end',zdone:v==='end'?DC.z:null,zno:v==='end'?DC.zno:null,report:v==='end'?DC.rep:null});DC=null;POS={...POS,cart:[],cust:null,codes:[],cash:''};
+  const h=await run('shiftClose',{token:ST.tok,counted:c,note:val('shnote'),end:v==='end',zdone:v==='end'?DC.z:null,zno:v==='end'?DC.zno:null,report:v==='end'?DC.rep:null});DC=null;POS={...POS,cart:[],cust:null,codes:[],cash:'',own:null};
   sheet(`<h2 class="fancy" style="margin:0 0 8px">${v==='end'?'Arka u mbyll':'Ndërrimi u mbyll'}</h2>`+shiftReport(h)+`<div class="two" style="margin-top:10px"><button class="btn ghost" data-a="st_print_r">🖨️ Printo raportin</button><button class="btn" data-a="${v==='end'?'close':'st_out'}">${v==='end'?'Mbaro':'Dil (hyn stafi tjetër)'}</button></div>`);
   st.shift=await api('shiftCurrent',{token:ST.tok});render()}
  else if(a==='st_print_r'){document.body.classList.add('prr');window.print();setTimeout(()=>document.body.classList.remove('prr'),500)}
@@ -961,7 +961,7 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
   if(bad){$('sse').textContent='Sasitë duhet të jenë numra.';return}
   st.stock=await run('recipeSet',{token:ST.tok,product:+v,items});closeS();render();toast('Receta u ruajt.')}
  else if(a==='st_cpin'){const o=val('op'),n=val('np');if(!/^\d{4,6}$/.test(n)){say('PIN-i i ri duhet të ketë 4 deri në 6 shifra.',true);return}await run('changePin',{token:ST.tok,old:o,pin:n});say('PIN-i yt u ndryshua.')}
- }catch(x){if(x&&x.message==='EXISTS')x=new Error('NAMEEXISTS');if(a==='st_psell'){const e=$('pse');if(e)e.textContent=errText(x)}else if(a==='st_owndo'){const e=$('owe');if(e)e.textContent=errText(x)}else if(a==='st_cmdo'){const e=$('cme');if(e)e.textContent=errText(x)}else if(['st_fiscal','st_svoid','st_svoiddo','st_smove','st_sedit','st_rsave','st_isave'].includes(a)){const e=$('sse');if(e)e.textContent=errText(x)}else if(a==='st_login')er(errText(x));else if(a==='st_shopen'||a==='st_shdo'){const e=$('she');if(e)e.textContent=errText(x)}else if(a==='st_sadd'){const e=$('sie');if(e)e.textContent=errText(x)}else if(a==='st_rpin'||a==='st_gift'){const c=$('cse');if(c)c.textContent=errText(x)}else if(a==='st_padd'){const p=$('pe');if(p)p.textContent=errText(x)}else say(errText(x),true)}}
+ }catch(x){if(x&&x.message==='EXISTS')x=new Error('NAMEEXISTS');if(a==='st_psell'){const e=$('pse');if(e)e.textContent=errText(x)}else if(a==='st_cmdo'){const e=$('cme');if(e)e.textContent=errText(x)}else if(['st_fiscal','st_svoid','st_svoiddo','st_smove','st_sedit','st_rsave','st_isave'].includes(a)){const e=$('sse');if(e)e.textContent=errText(x)}else if(a==='st_login')er(errText(x));else if(a==='st_shopen'||a==='st_shdo'){const e=$('she');if(e)e.textContent=errText(x)}else if(a==='st_sadd'){const e=$('sie');if(e)e.textContent=errText(x)}else if(a==='st_rpin'||a==='st_gift'){const c=$('cse');if(c)c.textContent=errText(x)}else if(a==='st_padd'){const p=$('pe');if(p)p.textContent=errText(x)}else say(errText(x),true)}}
 
 // Payment channels, in a fixed order (the dashboard colours follow the channel, never its rank).
 const CH=[['card','POS (kartë)','💳'],['wolt','Wolt','🛵'],['cash','Cash fiskal','💶'],['kitchen','Cash kuzhina','🍳']];
@@ -969,7 +969,7 @@ const PAYN={card:'POS (kartë)',wolt:'Wolt',cash:'Cash fiskal',kitchen:'Cash kuz
 const isCashPay=p=>p==='cash'||p==='kitchen';
 // ================= TILL (POS) =================
 // One sale at a time: cart of products, optional customer, discount codes scanned from the customer's phone, payment.
-let POS={cart:[],cust:null,codes:[],pay:'cash',cash:'',cat:'all',q:'',done:null};
+let POS={cart:[],cust:null,codes:[],pay:'cash',cash:'',cat:'all',q:'',done:null,own:null};
 const pName=m=>m.c==='Dip'?'Dip '+m.n:m.n;
 // Sauces the customer picks with a product, at the till. The count per piece is the server's too (products.sauces).
 const SAUCES=['Caramel','Blueberry','Nutella','Lotus','Raspberry','Pistachio','Hazelnut','White Choco'],SAUCEN={1:1,2:2,6:4,39:4,40:4,7:4};
@@ -984,7 +984,7 @@ function sauceSheet(){const m=MENU.find(x=>x.id===PS.id),n=PS.sel.length,c={};PS
 const posItems=()=>POS.cart.map(l=>({...l,m:MENU.find(x=>x.id===l.id)})).filter(l=>l.m);
 function posTotals(){const sub=r2(posItems().reduce((a,l)=>a+l.m.p*l.q,0));
  let disc=0;const ds=POS.codes.map(c=>{let a=c.type==='pct'?r2(sub*c.pct/100):c.type==='gift'&&!(+c.value>0)?(+String(c.amount||'').replace(',','.')||0):+c.value;a=Math.max(0,a||0);disc+=a;return {...c,a}});
- disc=r2(Math.min(disc,sub));const tot=r2(sub-disc);const cash=+String(POS.cash||'').replace(',','.');
+ disc=r2(Math.min(disc,sub));const tot=POS.own?0:r2(sub-disc);const cash=+String(POS.cash||'').replace(',','.');
  return {sub,disc,tot,ds,cash,change:isCashPay(POS.pay)&&cash>=tot?r2(cash-tot):null,count:POS.cart.reduce((a,l)=>a+l.q,0)}}
 function posAdd(id,q){const m=MENU.find(x=>x.id===id);if(!m||!m.p)return false;if(SAUCEN[id]){openSauce(id,q||1);return true}const l=POS.cart.find(x=>x.id===id&&!x.s);if(l)l.q=Math.min(100,l.q+(q||1));else POS.cart.push({id,q:Math.min(100,q||1)});return true}
 function posGrid(){const cats=['all',...CATS.filter(c=>MENU.some(m=>m.c===c&&m.p)),'Dip'];
@@ -996,16 +996,16 @@ function posGrid(){const cats=['all',...CATS.filter(c=>MENU.some(m=>m.c===c&&m.p
 function posBill(){const T=posTotals(),c=POS.cust;
  let h=`<div class="card bill" id="bill"><div class="row"><b class="bt">Fatura</b><span class="bhd">${POS.cart.length?'<button class="lnk" data-a="st_hold" title="F4">⏸ Mbaj</button>':''}${POS.cart.length||POS.codes.length||c?'<button class="lnk" data-a="st_pclearall">Pastro</button>':''}</span></div>`;
  if(HELD.length)h+=`<div class="held">${HELD.map((x,i)=>`<span class="hi"><button class="chp" data-a="st_hres" data-v="${i}" title="Vazhdo këtë porosi">⏸ ${x.n} art. · ${K(x.tot)}${x.cust?' · '+esc(x.cust.name):''} · ${new Date(x.t).toLocaleTimeString('sq-AL',{hour:'2-digit',minute:'2-digit',hour12:false})}</button><button class="hx" data-a="st_hdel" data-v="${i}" aria-label="Fshije porosinë në pritje">×</button></span>`).join('')}</div>`;
- h+=c?`<div class="bcust"><span class="avatar sm">${esc(((c.name||'')[0]||'')+((c.surname||'')[0]||''))}</span><span class="t"><b>${FN(c)}</b><i>ID ${c.mid} · ${fmtP(c.points)} pikë${(c.vouchers||[]).length?' · '+c.vouchers.length+' dhuratë':''}</i></span><button class="x" data-a="st_pnocust" aria-label="Hiqe klientin">×</button></div>`
+ h+=POS.own?`<div class="bown"><span class="oi">👤</span><span class="t"><b>Pa pagesë · ${esc(POS.own.name)}</b><i>Kodi i pronarit · totali 0.00 € · stoku zbritet</i></span><button class="x" data-a="st_pnoown" aria-label="Hiqe kodin e pronarit">×</button></div>`
+  :c?`<div class="bcust"><span class="avatar sm">${esc(((c.name||'')[0]||'')+((c.surname||'')[0]||''))}</span><span class="t"><b>${FN(c)}</b><i>ID ${c.mid} · ${fmtP(c.points)} pikë${(c.vouchers||[]).length?' · '+c.vouchers.length+' dhuratë':''}</i></span><button class="x" data-a="st_pnocust" aria-label="Hiqe klientin">×</button></div>`
   :`<div class="bnocust"><button class="btn ghost sm" data-a="st_scan">📷 Klienti</button><input type="text" id="pcq" placeholder="ID, email ose tel." autocomplete="off"><button class="btn ghost sm" data-a="st_pfindc">Gjej</button></div>`;
  h+=`<div class="blines">${posItems().map((l,ix)=>`<div class="bl"><span class="t"><b>${esc(pName(l.m))}</b><i>${K(l.m.p)}</i>${l.s?`<i class="sline">Dip: ${esc(sauceTxt(l.s))}</i>`:''}</span><span class="stp"><button class="btn ghost sm" data-a="st_pdec" data-v="${ix}" aria-label="Më pak">−</button><b>${l.q}</b><button class="btn ghost sm" data-a="st_pinc" data-v="${ix}" aria-label="Më shumë">+</button></span><b class="lt">${K(l.m.p*l.q)}</b></div>`).join('')||'<p class="mut" style="margin:8px 2px">Shto produkte nga lista ose skano QR-në e produktit në telefonin e klientit.</p>'}</div>`;
  if(T.ds.length)h+=`<div class="bdisc">${T.ds.map((d,i)=>`<div class="bl dl"><span class="t"><b>🏷️ ${esc(d.title)}</b>${d.type==='gift'&&!(+d.value>0)?`<i>Vlera e dhuratës: <input class="gamt" data-i="${i}" type="text" inputmode="decimal" value="${esc(d.amount||'')}" placeholder="€"></i>`:''}</span><b class="lt">−${K(d.a)}</b><button class="x" data-a="st_pdelcode" data-v="${i}" aria-label="Hiqe">×</button></div>`).join('')}</div>`;
- h+=`<button class="btn ghost sm wide2" data-a="st_scan">📷 Skano dhuratë / zbritje</button>`;
- h+=`<div class="btot"><div class="row"><span>Nëntotali</span><b>${K(T.sub)}</b></div>${T.disc?`<div class="row"><span>Zbritje</span><b>−${K(T.disc)}</b></div>`:''}<div class="row big"><span>TOTALI</span><b>${K(T.tot)}</b></div>${c&&T.tot?`<div class="row"><span>Pikë për ${esc(c.name)}</span><b>+${fmtP(T.tot)}</b></div>`:''}</div>`;
- h+=`<div class="paym p4">${CH.map(([k,l,ic])=>`<button class="${POS.pay===k?'on':''}" data-a="st_ppay" data-v="${k}"><i class="chd ch-${k}"></i>${ic} ${l}</button>`).join('')}</div>`;
- if(isCashPay(POS.pay))h+=`<div class="cashrow"><label class="lbl" for="pcash">Paratë e marra</label><input type="text" id="pcash" inputmode="decimal" placeholder="Paratë e marra (€)" value="${esc(POS.cash)}" autocomplete="off"><div class="qcash">${['exact',5,10,20,50].map(v=>`<button class="chp" data-a="st_pcashq" data-v="${v}">${v==='exact'?'Saktë':v+' €'}</button>`).join('')}</div><div class="row chg"><span>Kusuri</span><b id="pchg">${T.change==null?(POS.cash?'<span class="err">Mungojnë '+K(T.tot-T.cash)+'</span>':'—'):K(T.change)}</b></div></div>`;
- h+=`<p class="err" id="pse"></p><button class="btn pay" data-a="st_psell"${POS.cart.length?'':' disabled'}>Përfundo shitjen · ${K(T.tot)}</button>`
-  +(POS.cart.length?`<button class="btn ghost sm ownbtn" data-a="st_own">👤 Pa pagesë · konsum i pronarit</button>`:'')
+ if(!POS.own)h+=`<button class="btn ghost sm wide2" data-a="st_scan">📷 Skano dhuratë / zbritje</button>`;
+ h+=`<div class="btot">${POS.own?'':`<div class="row"><span>Nëntotali</span><b>${K(T.sub)}</b></div>`}${T.disc?`<div class="row"><span>Zbritje</span><b>−${K(T.disc)}</b></div>`:''}${POS.own?`<div class="row"><span>Vlera e produkteve</span><b>${K(T.sub)}</b></div>`:''}<div class="row big"><span>TOTALI</span><b>${K(T.tot)}</b></div>${c&&T.tot?`<div class="row"><span>Pikë për ${esc(c.name)}</span><b>+${fmtP(T.tot)}</b></div>`:''}</div>`;
+ if(!POS.own)h+=`<div class="paym p4">${CH.map(([k,l,ic])=>`<button class="${POS.pay===k?'on':''}" data-a="st_ppay" data-v="${k}"><i class="chd ch-${k}"></i>${ic} ${l}</button>`).join('')}</div>`;
+ if(isCashPay(POS.pay)&&!POS.own)h+=`<div class="cashrow"><label class="lbl" for="pcash">Paratë e marra</label><input type="text" id="pcash" inputmode="decimal" placeholder="Paratë e marra (€)" value="${esc(POS.cash)}" autocomplete="off"><div class="qcash">${['exact',5,10,20,50].map(v=>`<button class="chp" data-a="st_pcashq" data-v="${v}">${v==='exact'?'Saktë':v+' €'}</button>`).join('')}</div><div class="row chg"><span>Kusuri</span><b id="pchg">${T.change==null?(POS.cash?'<span class="err">Mungojnë '+K(T.tot-T.cash)+'</span>':'—'):K(T.change)}</b></div></div>`;
+ h+=`<p class="err" id="pse"></p><button class="btn pay" data-a="st_psell"${POS.cart.length?'':' disabled'}>${POS.own?'Regjistro pa pagesë':'Përfundo shitjen'} · ${K(T.tot)}</button>`
   +`<p class="mut kb">Shkurtore: F9 = përfundo · F2 = kërko · F4 = mbaj porosinë · skaneri USB punon kudo në këtë faqe</p></div>`;
  return h}
 // ---- shifts: the till is opened at the start, closed at the end, and handed over when staff change ----
@@ -1071,7 +1071,7 @@ function rcpt(s){if(s.pay==='owner')return rcptOwn(s);return `<div class="rcpt">
  +(s.customer?`<hr><div class="rr"><span>Klienti</span><b>${esc(s.customer.name)}</b></div><div class="rr"><span>Pikë të fituara</span><b>+${fmtP(s.points)}</b></div>`:'')
  +`<hr><span>${s.fiscal==='done'?'Kupon fiskal: '+esc(s.fiscalNo||'✓'):'Kuponi fiskal lëshohet nga arka fiskale.'}</span>${s.voided?'<b class="err">ANULUAR</b>':''}<span>Faleminderit! 🍩</span></div>`}
 function saleSheet(s,fresh){st.sheetSale=s;
- sheet(`${fresh?`<div class="gdone" style="margin-bottom:6px"><div class="gok">✓</div><h2 class="fancy" style="margin:4px 0">${s.pay==='owner'?'Pa pagesë · ':''}Porosia #${s.order||'—'}</h2>${s.pay==='owner'?`<p class="mut" style="margin:0">Regjistruar për <b>${esc(s.owner||'')}</b> · vlera ${K(s.total)}</p>`:''}${isCashPay(s.pay)&&+s.change>0?`<p class="chgbig">Kusuri: <b>${K(s.change)}</b></p>`:''}</div>`:''}`
+ sheet(`${fresh?`<div class="gdone" style="margin-bottom:6px"><div class="gok">✓</div><h2 class="fancy" style="margin:4px 0">${s.pay==='owner'?'Pa pagesë · ':''}Porosia #${s.order||'—'}</h2>${s.pay==='owner'?`<p class="chgbig" style="margin:2px 0">Totali: <b>0.00 €</b></p><p class="mut" style="margin:0">Për <b>${esc(s.owner||'')}</b> · vlera e produkteve ${K(s.total)}</p>`:''}${isCashPay(s.pay)&&+s.change>0?`<p class="chgbig">Kusuri: <b>${K(s.change)}</b></p>`:''}</div>`:''}`
  +rcpt(s)
  +(s.voided||s.pay==='owner'?(s.voided&&s.voidReason?`<p class="vreason" style="text-align:center;margin:10px 0">Anuluar: ${esc(s.voidReason)}</p>`:''):s.fiscal==='done'?`<p class="good" style="text-align:center;margin:10px 0">✓ E regjistruar në arkën fiskale${s.fiscalNo?' · '+esc(s.fiscalNo):''}</p>`
   :`<div class="card fisc"><b>Arka fiskale</b><div class="mut">Regjistroje këtë shitje në arkën fiskale (${K(s.total)}). Pastaj shëno numrin e kuponit fiskal.</div><input type="text" id="fno" placeholder="Nr. i kuponit fiskal (opsional)" autocomplete="off"><button class="btn" style="width:100%" data-a="st_fiscal" data-v="${s.id}">✓ U regjistrua në arkën fiskale</button></div>`)
@@ -1084,25 +1084,27 @@ function saleSheet(s,fresh){st.sheetSale=s;
 let HELD=[];try{HELD=JSON.parse(localStorage.getItem('wc_held')||'[]')||[]}catch(_){HELD=[]}
 const saveHeld=()=>{try{localStorage.setItem('wc_held',JSON.stringify(HELD))}catch(_){}};
 const heldWarn=()=>HELD.length?`<div class="card warnc" style="cursor:default">⏸ Ke ${HELD.length} porosi në pritje në këtë arkë. Përfundoji ose fshiji para mbylljes.</div>`:'';
-function posHold(){if(!POS.cart.length)return;const T=posTotals(),c=POS.cust;
+function posHold(){if(!POS.cart.length)return;if(POS.own){POS.own=null;toast('Kodi i pronarit hiqet; skanoje sërish kur ta vazhdosh.')}const T=posTotals(),c=POS.cust;
  HELD.push({cart:POS.cart,codes:POS.codes,cust:c?{id:c.id,name:c.name,surname:c.surname,mid:c.mid,points:c.points}:null,t:Date.now(),tot:T.tot,n:T.count});saveHeld();
- POS={...POS,cart:[],cust:null,codes:[],cash:''};render();toast('Porosia u mbajt në pritje. Vazhdoje nga fatura.')}
+ POS={...POS,cart:[],cust:null,codes:[],cash:'',own:null};render();toast('Porosia u mbajt në pritje. Vazhdoje nga fatura.')}
 async function posResume(i){const x=HELD[i];if(!x)return;HELD.splice(i,1);
  if(POS.cart.length){const T=posTotals(),c=POS.cust;HELD.push({cart:POS.cart,codes:POS.codes,cust:c?{id:c.id,name:c.name,surname:c.surname,mid:c.mid,points:c.points}:null,t:Date.now(),tot:T.tot,n:T.count})}
  saveHeld();POS={...POS,cart:x.cart||[],codes:x.codes||[],cust:x.cust,cash:''};render();
  if(x.cust){try{POS.cust=await api('card',{token:ST.tok,customer:x.cust.id});posRefresh('bill')}catch(_){}}}
-// ---- owner consumption: taken without paying, recorded at the till ----
-let OWN=null;
-function ownSheet(){const T=posTotals(),sel=OWN.list.find(o=>o.id===OWN.sel);
- sheet(`<h2 class="fancy" style="margin:0">Pa pagesë</h2><p class="mut" style="margin:4px 0 10px">Konsum i pronarit ose menaxherit. Regjistrohet në arkë me numër porosie dhe zbritet nga stoku, por nuk hyn në të hyra, në Z-raport apo në pikë.</p>`
- +`<div class="card" style="margin:0 0 10px">${posItems().map(l=>`<div class="rr"><span>${l.q} × ${esc(pName(l.m))}${l.s?` <small>(${esc(sauceTxt(l.s))})</small>`:''}</span><b>${K(l.m.p*l.q)}</b></div>`).join('')}<div class="rr big" style="margin-top:6px"><span>Vlera</span><b>${K(T.sub)}</b></div></div>`
- +`<label class="lbl">Kush e merr?</label><div class="ownl">${OWN.list.map(o=>`<button class="chp${OWN.sel===o.id?' on':''}" data-a="st_ownsel" data-v="${o.id}">${esc(o.name)}${o.me?' (unë)':''}</button>`).join('')||'<span class="mut">Nuk ka pronar apo menaxher.</span>'}</div>`
- +(sel&&!sel.me?`<label class="lbl" for="ownpin">PIN-i i ${esc(sel.name)} (konfirmim)</label><input type="password" id="ownpin" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••">`:'')
- +`<input type="text" id="ownnote" maxlength="200" value="${esc(OWN.note||'')}" placeholder="Shënim (opsional), p.sh. për mysafirë">`
- +`<p class="err" id="owe"></p><div class="two"><button class="btn ghost" data-a="close">Anulo</button><button class="btn" data-a="st_owndo"${sel?'':' disabled'}>Regjistro pa pagesë</button></div>`)}
+// ---- the owner's QR code ("Kodi im", owner / manager): changes by itself and works once ----
+let MQ=null;
+async function myQrLoad(){if(!MQ)return;try{const r=await api('ownerQr',{token:ST.tok,old:MQ.code||null});if(!MQ)return;if(r.used)MQ.used=r.used;MQ.code=r.code;MQ.qr=r.qr;MQ.exp=r.exp;MQ.skew=r.now-Date.now();MQ.name=r.name;myQrSheet()}catch(x){const e=$('mqe');if(e)e.textContent=errText(x)}}
+function myQrSheet(){if(!MQ)return;const u=MQ.used;
+ sheet(`<div class="myqr" id="myqr"><h2 class="fancy" style="margin:0">Kodi im · ${esc(MQ.name||'')}</h2><p class="mut" style="margin:0">Tregoja stafit te arka: fatura del <b>0.00 €</b> dhe produktet zbriten nga stoku.</p>`
+ +(u?`<div class="used">✓ Porosia #${u.order||'—'} u regjistrua · ${esc(u.items.map(i=>i.q+' × '+i.n).join(', '))} · vlera ${K(u.total)}</div>`:'')
+ +(MQ.qr?`<div class="qbox">${qrSvg(MQ.qr)}</div><span class="cd" id="mqcd"></span><span class="mut" style="font-size:12.5px">Kodi vlen një herë dhe ndërrohet vetë. Mos e dërgo te të tjerët.</span>`:'<p class="mut">Duke hapur kodin…</p>')
+ +`<p class="err" id="mqe"></p><button class="btn ghost wide" style="justify-content:center;margin-top:6px" data-a="close">Mbyll</button></div>`);myQrTick()}
+function myQrTick(){const e=$('mqcd');if(!e||!MQ||!MQ.exp)return;const left=Math.max(0,Math.round((MQ.exp-(Date.now()+(MQ.skew||0)))/1000));e.textContent='Vlen edhe '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')}
+setInterval(()=>{if(!MQ)return;if(!$('myqr')||!$('ov').classList.contains('show')){MQ=null;return}myQrTick()},1000);
+setInterval(()=>{if(MQ&&$('myqr')&&!document.hidden)myQrLoad()},4000);
 function rcptOwn(s){return `<div class="rcpt"><img src="${LOGO}" alt="Wonder Churros"><b>Wonder Churros</b><span>Pa pagesë · ${s.no}</span><span>${s.d}${s.staff?' · '+esc(s.staff):''}</span><hr>`
  +s.items.map(i=>`<div class="rr"><span>${i.q} × ${esc(i.n)}${i.s&&i.s.length?`<br><small>Dip: ${esc(sauceTxt(i.s))}</small>`:''}</span><b>${K(i.t)}</b></div>`).join('')
- +`<hr><div class="rr big"><span>VLERA</span><b>${K(s.total)}</b></div><div class="rr"><span>Për</span><b>${esc(s.owner||'')}</b></div>${s.note?`<div class="rr"><span>Shënim</span><b>${esc(s.note)}</b></div>`:''}<hr><span>Konsum i pronarit · pa pagesë</span>${s.voided?'<b class="err">ANULUAR</b>':''}</div>`}
+ +`<hr><div class="rr big"><span>TOTALI</span><b>0.00 €</b></div><div class="rr"><span>Vlera e produkteve</span><b>${K(s.total)}</b></div><div class="rr"><span>Për</span><b>${esc(s.owner||'')}</b></div>${s.note?`<div class="rr"><span>Shënim</span><b>${esc(s.note)}</b></div>`:''}<hr><span>Kodi i pronarit · pa pagesë</span>${s.voided?'<b class="err">ANULUAR</b>':''}</div>`}
 // ---- the open shift's sales (also for staff): reprint, mark as fiscal ----
 const findSale=v=>[...((st.sales&&st.sales.list)||[]),...(st.shiftSales||[]),...((st.own&&st.own.list)||[]),...(st.lastSale?[st.lastSale]:[])].find(x=>x.id==v);
 function shiftSalesSheet(){const l=st.shiftSales||[],n=l.filter(s=>!s.voided&&s.pay!=='owner'&&s.fiscal!=='done'&&s.pay!=='kitchen').length;
@@ -1127,7 +1129,7 @@ function ownTicket(d){return `<div class="oticket"><b style="text-align:center;f
  +d.people.map(p=>`<div class="rr"><span>${esc(p.n)} (${p.c})</span><b>${K(p.t)}</b></div>`).join('')+`<hr><div class="rr big"><span>Vlera (${d.count})</span><b>${K(d.total)}</b></div><hr>`
  +d.items.map(i=>`<div class="rr"><span>${i.q} × ${esc(i.n)}</span><b>${K(i.t)}</b></div>`).join('')+`<hr><span class="ofoot">Wonder Churros</span></div>`}
 function stOwn(){const d=st.own,kp=(l,v,s,c)=>`<div class="kpi${c?' '+c:''}"><span>${l}</span><b>${v}</b>${s?`<i>${s}</i>`:''}</div>`;
- let h=`<div class="dhead"><h1 class="ptitle" style="margin:0">Konsumi i pronarëve</h1></div><p class="mut" style="margin:0 0 10px">Çfarë kanë marrë pronarët dhe menaxherët pa pagesë. Regjistrohet te Arka me “Pa pagesë”: zbritet nga stoku, por nuk hyn në të hyra as në Z-raport.</p>`
+ let h=`<div class="dhead"><h1 class="ptitle" style="margin:0">Konsumi i pronarëve</h1></div><p class="mut" style="margin:0 0 10px">Çfarë kanë marrë pronarët dhe menaxherët pa pagesë. Pronari tregon “Kodi im” (lart djathtas) në telefon dhe stafi e skanon te Arka: fatura del 0 €, produktet zbriten nga stoku, por nuk hyjnë në të hyra as në Z-raport.</p>`
  +`<div class="pcats">${[['m','Ky muaj'],['w','7 ditët e fundit'],['pm','Muaji i kaluar']].map(([k,l])=>`<button class="chp" data-a="st_oq" data-v="${k}">${l}</button>`).join('')}</div>`
  +`<div class="drange"><label>Nga<input type="date" id="ofrom" value="${esc(st.ofrom||'')}"></label><label>Deri<input type="date" id="oto" value="${esc(st.oto||'')}"></label>${d&&d.count?'<button class="btn ghost sm" data-a="st_oprint">🖨️ Printo përmbledhjen</button>':''}</div>`;
  if(!d)return h+'<div class="card mut">Duke ngarkuar…</div>';
@@ -1139,7 +1141,7 @@ function stOwn(){const d=st.own,kp=(l,v,s,c)=>`<div class="kpi${c?' '+c:''}"><sp
  +`<h3>Të gjitha regjistrimet${d.voided?` <span class="mut" style="font-weight:400">· ${d.voided} të anuluara</span>`:''}</h3>`+d.list.map(saleRow).join('');
  return h}
 // ---- sales of the day ----
-const saleRow=s=>`<button class="card sale${s.voided?' undone':''}" data-a="st_sale" data-v="${s.id}"><span class="t"><b>#${s.order||'—'} · ${s.no} · ${s.d.slice(11)}</b><i>${esc(s.items.map(i=>i.q+' × '+i.n).join(', '))}</i><i>${s.pay==='owner'?'👤 '+esc(s.owner||'')+' · ':s.customer?'👤 '+esc(s.customer.name)+' · ':''}${esc(s.staff||'')} · <i class="chd ch-${s.pay}"></i>${PAYN[s.pay]||s.pay}${s.note?' · '+esc(s.note):''}</i>${s.voided&&s.voidReason?`<i class="vreason">Anuluar: ${esc(s.voidReason)}</i>`:''}</span><span class="r"><b>${s.voided?'anuluar':K(s.total)}</b>${s.voided?'':s.pay==='owner'?'<i class="fb own">pa pagesë</i>':`<i class="fb ${s.fiscal==='done'?'ok':''}">${s.fiscal==='done'?'fiskal ✓':'pa fiskalizuar'}</i>`}</span></button>`;
+const saleRow=s=>`<button class="card sale${s.voided?' undone':''}" data-a="st_sale" data-v="${s.id}"><span class="t"><b>#${s.order||'—'} · ${s.no} · ${s.d.slice(11)}</b><i>${esc(s.items.map(i=>i.q+' × '+i.n).join(', '))}</i><i>${s.pay==='owner'?'👤 '+esc(s.owner||'')+' · ':s.customer?'👤 '+esc(s.customer.name)+' · ':''}${esc(s.staff||'')} · <i class="chd ch-${s.pay}"></i>${PAYN[s.pay]||s.pay}${s.note?' · '+esc(s.note):''}</i>${s.voided&&s.voidReason?`<i class="vreason">Anuluar: ${esc(s.voidReason)}</i>`:''}</span><span class="r"><b>${s.voided?'anuluar':s.pay==='owner'?'0.00 €':K(s.total)}</b>${s.voided?'':s.pay==='owner'?`<i class="fb own">pa pagesë · vlera ${K(s.total)}</i>`:`<i class="fb ${s.fiscal==='done'?'ok':''}">${s.fiscal==='done'?'fiskal ✓':'pa fiskalizuar'}</i>`}</span></button>`;
 function stSales(){const d=st.sales;
  const shs=st.shifts||[];
  return `<div class="row" style="margin-bottom:10px"><h2 class="fancy" style="margin:0;font-size:28px">Shitjet</h2><input type="date" id="sday" value="${esc(st.sday||'')}" style="max-width:170px;margin:0"></div>`
@@ -1199,7 +1201,12 @@ function stopScan(){if(scanS){cancelAnimationFrame(scanS.raf);scanS.stream.getTr
 // One code from the camera or the search box. Camera: a customer code links and keeps the camera on; a product code books the purchase and stops.
 async function handleCode(txt,cam){const s=String(txt).trim();
  try{
+  if(/^WONDER-O:/i.test(s)){if(st.tab!=='pos')return {bad:true,msg:'Kodi i pronarit skanohet te Arka.',stop:true};
+   if(POS.cust||POS.codes.length)return {bad:true,msg:'Hiqe klientin dhe zbritjet: fatura e pronarit është 0 €, pa pikë.',stop:true};
+   const r=await api('ownerPeek',{token:ST.tok,code:s});POS.own={code:s,name:r.name};
+   return {stop:true,msg:`👤 Pa pagesë për ${r.name}: totali 0.00 €. Shto produktet dhe regjistroje.`}}
   if(st.tab==='pos'){
+   if(POS.own&&/^WONDER(-G)?:/i.test(s)&&!/^WONDER-P:/i.test(s))return {bad:true,msg:'Kjo faturë është e pronarit (0 €). Hiqe kodin e pronarit për të shtuar klient ose zbritje.',stop:!cam};
    if(/^WONDER-G:/i.test(s)){if(POS.codes.some(c=>c.code.toLowerCase()===s.toLowerCase()))return {bad:true,msg:'Ky kod është shtuar tashmë në faturë.',stop:!cam};
     const r=await api('codePeek',{token:ST.tok,code:s});
     if(POS.cust&&POS.cust.id!==r.card.id)return {bad:true,msg:'Ky kod është i një klienti tjetër.',stop:!cam};

@@ -232,6 +232,14 @@ begin
   return s;
 end $$;
 
+-- v23: live codes (see the functions further down)
+create table if not exists churros.live_codes(
+  code text primary key, customer_id uuid not null references churros.customers on delete cascade,
+  kind text not null check (kind in ('C','V','P','O')), ref_id bigint,
+  created_at timestamptz not null default now(), expires_at timestamptz not null,
+  claimed_at timestamptz, claimed_by uuid references churros.staff on delete set null,
+  used_at timestamptz, sale_id bigint references churros.sales on delete set null);
+create index if not exists live_codes_cust on churros.live_codes(customer_id, kind, ref_id);
 -- v22: a permanent discount for a customer, per product, set by an owner or manager. The till applies it by itself.
 create table if not exists churros.cust_discounts(
   customer_id uuid not null references churros.customers on delete cascade,
@@ -426,30 +434,31 @@ end $$;
 
 -- Staff scans a gift / discount QR: WONDER-G:<V|P|O><id>.<code>. The item is marked used at once.
 create or replace function public.wc_redeem_code(p_token text, p_code text) returns json language plpgsql as $$
-declare s churros.staff := churros.staff_of(p_token); m text[]; k text; i bigint; c text; cid uuid; title text; expd timestamptz; was timestamptz;
+declare s churros.staff := churros.staff_of(p_token); lc churros.live_codes; k text; i bigint; cid uuid; title text; expd timestamptz; was timestamptz;
 begin
-  m := regexp_match(trim(coalesce(p_code,'')), '^WONDER-G:([VPO])(\d+)\.([0-9a-f]{8})$', 'i');
-  if m is null then raise exception 'CODE' using errcode='P0001'; end if;
-  k := upper(m[1]); i := m[2]::bigint; c := lower(m[3]);
+  lc := churros.live_claim(p_code, s.id);
+  if lc.kind = 'C' then raise exception 'CODE' using errcode='P0001'; end if;
+  k := lc.kind; i := lc.ref_id;
   if k = 'V' then
-    select customer_id, name, used_at into cid, title, was from churros.vouchers where id = i and code = c for update;
+    select customer_id, name, used_at into cid, title, was from churros.vouchers where id = i for update;
     if cid is null then raise exception 'CODE' using errcode='P0001'; end if;
     if was is not null then raise exception 'USED' using errcode='P0001'; end if;
     update churros.vouchers set used_at = now(), used_by = s.id where id = i;
   elsif k = 'P' then
     select pu.customer_id, churros.ptitle(p.kind,p.pct,p.amount,p.title), pu.used_at
-      into cid, title, was from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i and pu.code = c for update of pu;
+      into cid, title, was from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i for update of pu;
     if cid is null then raise exception 'CODE' using errcode='P0001'; end if;
     if was is not null then raise exception 'USED' using errcode='P0001'; end if;
     update churros.promo_uses set used_at = now(), used_by = s.id where id = i;
   else
     select o.customer_id, '1 € zbritje për '||pr.name, o.used_at, o.expires_at into cid, title, was, expd
-      from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i and o.code = c for update of o;
+      from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i for update of o;
     if cid is null then raise exception 'CODE' using errcode='P0001'; end if;
     if was is not null then raise exception 'USED' using errcode='P0001'; end if;
-    if expd is null or expd <= now() then raise exception 'EXPIRED' using errcode='P0001'; end if;
+    if expd is null or expd <= now() - interval '5 minutes' then raise exception 'EXPIRED' using errcode='P0001'; end if;
     update churros.offers set used_at = now(), used_by = s.id where id = i;
   end if;
+  update churros.live_codes set used_at = now() where code = lc.code;
   return json_build_object('kind', k, 'title', title, 'card', churros.card(cid));
 end $$;
 
@@ -585,28 +594,84 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- ---------------------------------------------------------------- v23: live codes
+-- What the customer's phone shows at the till (their QR and every gift/discount) is a live code from the server:
+-- valid 60 seconds, replaced by a new one, and used once. The till claims it when scanning; the sale uses it up.
+-- A screenshot is useless: it expires, and once scanned it belongs to that till and that sale only.
+-- (table churros.live_codes: created with the other tables, above)
+
+-- Customer: the live code for their QR ('C') or for one gift ('V' voucher, 'P' promotion, 'O' offer). p_old: the code the phone shows now.
+create or replace function public.wc_live_code(p_token text, p_kind text, p_ref bigint, p_old text) returns json language plpgsql as $$
+declare cid uuid := churros.cust(p_token); k text := upper(coalesce(p_kind,'')); c churros.live_codes; o churros.live_codes; okk boolean; oexp timestamptz;
+begin
+  if k not in ('C','V','P','O') then raise exception 'INPUT' using errcode='P0001'; end if;
+  if k = 'C' then p_ref := null;
+  elsif k = 'V' then okk := exists (select 1 from churros.vouchers where id = p_ref and customer_id = cid and used_at is null);
+  elsif k = 'P' then okk := exists (select 1 from churros.promo_uses where id = p_ref and customer_id = cid and used_at is null);
+  else select expires_at into oexp from churros.offers where id = p_ref and customer_id = cid and used_at is null; okk := oexp is not null and oexp > now();
+  end if;
+  if k <> 'C' and not coalesce(okk,false) then raise exception 'CODE' using errcode='P0001'; end if;
+  if p_old is not null then select * into o from churros.live_codes where code = lower(trim(p_old)) and customer_id = cid; end if;
+  delete from churros.live_codes where created_at < now() - interval '2 days';
+  select * into c from churros.live_codes where customer_id = cid and kind = k and ref_id is not distinct from p_ref
+     and claimed_at is null and used_at is null and expires_at > now() + interval '20 seconds' order by created_at desc limit 1;
+  if c.code is null then
+    -- one live code at a time: older unscanned ones stop working
+    update churros.live_codes set expires_at = least(expires_at, now())
+     where customer_id = cid and kind = k and ref_id is not distinct from p_ref and claimed_at is null and used_at is null;
+    insert into churros.live_codes(code, customer_id, kind, ref_id, expires_at)
+      values (encode(gen_random_bytes(8),'hex'), cid, k, p_ref, case when k = 'O' then least(now() + interval '60 seconds', oexp) else now() + interval '60 seconds' end)
+      returning * into c;
+  end if;
+  return json_build_object('qr', case when k = 'C' then 'WONDER-C:' else 'WONDER-G:' end || c.code, 'code', c.code,
+    'exp', (extract(epoch from c.expires_at)*1000)::bigint, 'now', (extract(epoch from now())*1000)::bigint,
+    'old', case when o.code is null then null when o.used_at is not null then 'used' when o.claimed_at is not null then 'claimed' end);
+end $$;
+
+-- The till claims a live code: still valid, not scanned by another till. A claimed code serves this staff member's sale for 30 minutes.
+create or replace function churros.live_claim(p_code text, p_staff uuid) returns churros.live_codes language plpgsql as $$
+declare m text[]; c churros.live_codes;
+begin
+  m := regexp_match(trim(coalesce(p_code,'')), '^WONDER-([CG]):([0-9a-f]{16})$', 'i');
+  if m is null then raise exception 'OLDCODE' using errcode='P0001'; end if;
+  select * into c from churros.live_codes where code = lower(m[2]) for update;
+  if c.code is null or ((upper(m[1]) = 'C') <> (c.kind = 'C')) then raise exception 'CODE' using errcode='P0001'; end if;
+  if c.used_at is not null then raise exception 'USED' using errcode='P0001'; end if;
+  if c.claimed_at is not null then
+    if c.claimed_by is distinct from p_staff then raise exception 'CLAIMED' using errcode='P0001'; end if;
+    if c.claimed_at < now() - interval '30 minutes' then raise exception 'LEXPIRED' using errcode='P0001'; end if;
+    return c;
+  end if;
+  if c.expires_at <= now() then raise exception 'LEXPIRED' using errcode='P0001'; end if;
+  update churros.live_codes set claimed_at = now(), claimed_by = p_staff where code = c.code returning * into c;
+  return c;
+end $$;
+
 -- ---------------------------------------------------------------- till (sales)
 -- Look at a gift/discount code without using it (the till shows it in the cart; it is used when the sale is completed).
-create or replace function public.wc_code_peek(p_token text, p_code text) returns json language plpgsql stable as $$
-declare s churros.staff := churros.staff_of(p_token); m text[]; k text; i bigint; c text; r record;
+drop function if exists public.wc_code_peek(text, text);
+create or replace function public.wc_code_peek(p_token text, p_code text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token); lc churros.live_codes; k text; i bigint; r record;
 begin
-  m := regexp_match(trim(coalesce(p_code,'')), '^WONDER-G:([VPO])(\d+)\.([0-9a-f]{8})$', 'i');
-  if m is null then raise exception 'CODE' using errcode='P0001'; end if;
-  k := upper(m[1]); i := m[2]::bigint; c := lower(m[3]);
+  lc := churros.live_claim(p_code, s.id);
+  if lc.kind = 'C' then
+    return json_build_object('code', trim(p_code), 'kind', 'C', 'card', churros.card(lc.customer_id));
+  end if;
+  k := lc.kind; i := lc.ref_id;
   if k = 'V' then
     select v.customer_id cid, v.name title, v.used_at used, 'gift'::text typ, v.value val, null::int pct, null::timestamptz exp into r
-      from churros.vouchers v where v.id = i and v.code = c;
+      from churros.vouchers v where v.id = i;
   elsif k = 'P' then
     select pu.customer_id cid, churros.ptitle(p.kind,p.pct,p.amount,p.title) title, pu.used_at used, p.kind typ,
            case when p.kind='eur' then p.amount else 0 end val, p.pct pct, null::timestamptz exp into r
-      from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i and pu.code = c;
+      from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i;
   else
     select o.customer_id cid, '1 € zbritje për '||pr.name title, o.used_at used, 'eur'::text typ, o.off val, null::int pct, o.expires_at exp into r
-      from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i and o.code = c;
+      from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i;
   end if;
-  if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
+  if r.cid is null or r.cid <> lc.customer_id then raise exception 'CODE' using errcode='P0001'; end if;
   if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
-  if k = 'O' and (r.exp is null or r.exp <= now()) then raise exception 'EXPIRED' using errcode='P0001'; end if;
+  if k = 'O' and (r.exp is null or r.exp <= now() - interval '5 minutes') then raise exception 'EXPIRED' using errcode='P0001'; end if;
   return json_build_object('code', trim(p_code), 'kind', k, 'id', i, 'title', r.title, 'type', r.typ,
     'value', r.val, 'pct', r.pct, 'exp', case when r.exp is null then null else (extract(epoch from r.exp)*1000)::bigint end,
     'card', churros.card(r.cid));
@@ -614,10 +679,11 @@ end $$;
 
 -- Complete a sale. Prices come from the database; codes are used here, all in one transaction.
 -- p_items: [{"id":1,"qty":2}, ...]   p_codes: [{"code":"WONDER-G:V1.ab12cd34","amount":2.5}, ...] (amount only for gifts without a value)
-create or replace function public.wc_sale_create(p_token text, p_customer uuid, p_items json, p_codes json, p_pay text, p_cash numeric) returns json
+drop function if exists public.wc_sale_create(text, uuid, json, json, text, numeric);
+create or replace function public.wc_sale_create(p_token text, p_customer uuid, p_items json, p_codes json, p_pay text, p_cash numeric, p_live text) returns json
 language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token); sh churros.shifts; ono int; sid bigint; sub numeric := 0; disc numeric := 0; tot numeric; cust uuid := p_customer;
-  it record; cd record; m text[]; k text; i bigint; c text; r record; amt numeric; n int := 0;
+  it record; cd record; m text[]; k text; i bigint; c text; r record; amt numeric; n int := 0; lc churros.live_codes; verified boolean := false;
 begin
   if p_pay not in ('cash','card','wolt','kitchen') and not (p_pay = 'owner' and coalesce(current_setting('wc.owner_ok', true), '') = '1') then raise exception 'PAY' using errcode='P0001'; end if;
   if p_pay = 'owner' and (p_customer is not null or json_array_length(coalesce(p_codes,'[]'::json)) > 0) then raise exception 'INPUT' using errcode='P0001'; end if;
@@ -643,38 +709,51 @@ begin
     sub := sub + round(r.price*it.q,2);
   end loop;
   for cd in select trim(x->>'code') code, nullif(x->>'amount','')::numeric camt from json_array_elements(coalesce(p_codes,'[]'::json)) x loop
-    m := regexp_match(cd.code, '^WONDER-G:([VPO])(\d+)\.([0-9a-f]{8})$', 'i');
-    if m is null then raise exception 'CODE' using errcode='P0001'; end if;
-    k := upper(m[1]); i := m[2]::bigint; c := lower(m[3]);
+    lc := churros.live_claim(cd.code, s.id);
+    if lc.kind = 'C' then raise exception 'CODE' using errcode='P0001'; end if;
+    k := lc.kind; i := lc.ref_id;
+    update churros.live_codes set used_at = now(), sale_id = sid where code = lc.code;
     if k = 'V' then
-      select v.customer_id cid, v.name title, v.used_at used, v.value val into r from churros.vouchers v where v.id = i and v.code = c for update;
+      select v.customer_id cid, v.name title, v.used_at used, v.value val into r from churros.vouchers v where v.id = i for update;
       if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
       if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
       amt := case when coalesce(r.val,0) > 0 then r.val else coalesce(cd.camt,0) end;
       update churros.vouchers set used_at = now(), used_by = s.id where id = i;
     elsif k = 'P' then
       select pu.customer_id cid, churros.ptitle(p.kind,p.pct,p.amount,p.title) title, pu.used_at used, p.kind typ, p.pct pct, p.amount pamt into r
-        from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i and pu.code = c for update of pu;
+        from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i for update of pu;
       if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
       if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
       amt := case r.typ when 'pct' then round(sub * r.pct / 100.0, 2) when 'eur' then r.pamt else coalesce(cd.camt,0) end;
       update churros.promo_uses set used_at = now(), used_by = s.id where id = i;
     else
       select o.customer_id cid, '1 € zbritje për '||pr.name title, o.used_at used, o.off val, o.expires_at exp into r
-        from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i and o.code = c for update of o;
+        from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i for update of o;
       if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
       if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
-      if r.exp is null or r.exp <= now() then raise exception 'EXPIRED' using errcode='P0001'; end if;
+      -- the offer's 60 seconds count until the till scanned it; the sale may follow a few minutes later
+      if r.exp is null or lc.claimed_at > r.exp or now() > lc.claimed_at + interval '5 minutes' then raise exception 'EXPIRED' using errcode='P0001'; end if;
       amt := r.val;
       update churros.offers set used_at = now(), used_by = s.id where id = i;
     end if;
+    if r.cid <> lc.customer_id then raise exception 'CODE' using errcode='P0001'; end if;
     if cust is null then cust := r.cid; elsif cust <> r.cid then raise exception 'OTHERCUST' using errcode='P0001'; end if;
+    verified := true;
     amt := greatest(0, least(coalesce(amt,0), 500));
     insert into churros.sale_discounts(sale_id, kind, ref_id, title, amount) values (sid, k, i, r.title, amt);
     disc := disc + amt;
   end loop;
-  -- the customer's permanent discount, per product, from the database only (staff cannot change it)
-  if cust is not null and p_pay <> 'owner' then
+  -- the customer's own live QR, scanned from their phone: proves the customer is here
+  if p_live is not null then
+    lc := churros.live_claim(p_live, s.id);
+    if lc.kind <> 'C' then raise exception 'CODE' using errcode='P0001'; end if;
+    if cust is null then cust := lc.customer_id; elsif cust <> lc.customer_id then raise exception 'OTHERCUST' using errcode='P0001'; end if;
+    update churros.live_codes set used_at = now(), sale_id = sid where code = lc.code;
+    verified := true;
+  end if;
+  -- the customer's permanent discount, per product, from the database only (staff cannot change it),
+  -- and only for a customer verified by a live code from their phone (not a name typed at the till)
+  if cust is not null and verified and p_pay <> 'owner' then
     for cd in select i.product_id pid, min(i.name) pname, sum(i.line_total) lt, d.pct from churros.sale_items i
                join churros.cust_discounts d on d.customer_id = cust and d.product_id = i.product_id
               where i.sale_id = sid group by i.product_id, d.pct loop
@@ -1288,7 +1367,7 @@ begin
   if length(coalesce(p_note,'')) > 200 then raise exception 'INPUT' using errcode='P0001'; end if;
   c := churros.owner_code_check(p_code);
   perform set_config('wc.owner_ok', '1', true);
-  r := public.wc_sale_create(p_token, null, p_items, '[]'::json, 'owner', null);
+  r := public.wc_sale_create(p_token, null, p_items, '[]'::json, 'owner', null, null);
   perform set_config('wc.owner_ok', '', true);
   sid := (r->'sale'->>'id')::bigint;
   update churros.sales set owner_id = c.staff_id, note = nullif(trim(coalesce(p_note,'')),''), fiscal_status = 'none' where id = sid;
@@ -1364,4 +1443,4 @@ begin
   return public.wc_customer(p_token, p_customer);
 end $$;
 
-insert into churros.meta(k,v) values ('version','22') on conflict (k) do update set v = excluded.v;
+insert into churros.meta(k,v) values ('version','23') on conflict (k) do update set v = excluded.v;

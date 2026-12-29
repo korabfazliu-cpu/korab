@@ -131,11 +131,11 @@ create index if not exists sale_items_sale on churros.sale_items(sale_id);
 
 -- Revenue = till sales (not voided) + older point-only scans that have no sale.
 create or replace view churros.tickets as
-  select s.id, 'S' as src, s.created_at, s.total, s.staff_id, s.customer_id, s.pay from churros.sales s where s.voided_at is null
+  select s.id, 'S' as src, s.created_at, s.total, s.staff_id, s.customer_id, s.pay from churros.sales s where s.voided_at is null and s.pay <> 'owner'
   union all
   select o.id, 'O', o.created_at, o.total, o.staff_id, o.customer_id, null from churros.orders o where o.sale_id is null and o.undone_at is null;
 create or replace view churros.lines as
-  select i.product_id, i.qty, i.line_total, s.created_at from churros.sale_items i join churros.sales s on s.id = i.sale_id where s.voided_at is null
+  select i.product_id, i.qty, i.line_total, s.created_at from churros.sale_items i join churros.sales s on s.id = i.sale_id where s.voided_at is null and s.pay <> 'owner'
   union all
   select o.product_id, o.qty, o.total, o.created_at from churros.orders o where o.sale_id is null and o.undone_at is null;
 
@@ -279,6 +279,30 @@ alter table churros.sales add column if not exists order_no int;
 alter table churros.shifts add column if not exists z_no text;
 alter table churros.shifts add column if not exists z_done_at timestamptz;
 alter table churros.shifts add column if not exists day_report_at timestamptz;
+-- v19: owner consumption (taken without paying, recorded at the till), void reasons, cash in/out of the drawer.
+alter table churros.sales add column if not exists owner_id uuid references churros.staff on delete set null;
+alter table churros.sales add column if not exists note text;
+alter table churros.sales add column if not exists void_reason text;
+alter table churros.sales drop constraint if exists sales_pay_check;
+alter table churros.sales add constraint sales_pay_check check (pay in ('cash','card','wolt','kitchen','owner'));
+alter table churros.sales drop constraint if exists sales_fiscal_status_check;
+alter table churros.sales add constraint sales_fiscal_status_check check (fiscal_status in ('pending','done','failed','none'));
+create index if not exists sales_owner on churros.sales(created_at) where pay = 'owner';
+create table if not exists churros.cash_moves(
+  id bigint generated always as identity primary key,
+  shift_id bigint not null references churros.shifts on delete cascade,
+  staff_id uuid references churros.staff on delete set null,
+  kind text not null check (kind in ('in','out')),
+  amount numeric(10,2) not null check (amount > 0 and amount <= 100000),
+  note text not null, created_at timestamptz not null default now());
+create index if not exists cash_moves_shift on churros.cash_moves(shift_id);
+-- The business day: everything since the last day close. A shop open past midnight stays in one day.
+create or replace function churros.bday_start() returns timestamptz language sql stable as
+$$ select coalesce(max(closed_at), '-infinity'::timestamptz) from churros.shifts where end_of_day $$;
+-- Order numbers start again at the day close, and at 05:00 if the day was not closed.
+create or replace function churros.order_start() returns timestamptz language sql stable as
+$$ select greatest(churros.bday_start(),
+     (date_trunc('day', (now() at time zone 'Europe/Belgrade') - interval '5 hours') + interval '5 hours') at time zone 'Europe/Belgrade') $$;
 
 create or replace function churros.sale_json(p_id bigint) returns json language sql stable as $$
   select json_build_object('id', s.id, 'no', 'S-'||lpad(s.id::text, 6, '0'),
@@ -288,8 +312,9 @@ create or replace function churros.sale_json(p_id bigint) returns json language 
     'discounts', coalesce((select json_agg(json_build_object('n',x.title,'a',x.amount) order by x.id) from churros.sale_discounts x where x.sale_id = s.id), '[]'::json),
     'subtotal', s.subtotal, 'discount', s.discount, 'total', s.total, 'pay', s.pay, 'cash', s.cash_given, 'change', s.change_due,
     'points', (select coalesce(sum(o.pts),0) from churros.orders o where o.sale_id = s.id),
-    'fiscal', s.fiscal_status, 'fiscalNo', s.fiscal_no, 'voided', s.voided_at is not null, 'order', s.order_no, 'shift', s.shift_id)
-  from churros.sales s left join churros.staff st on st.id = s.staff_id left join churros.customers c on c.id = s.customer_id
+    'fiscal', s.fiscal_status, 'fiscalNo', s.fiscal_no, 'voided', s.voided_at is not null, 'order', s.order_no, 'shift', s.shift_id,
+    'owner', case when ow.id is null then null when ow.role = 'admin' and lower(ow.name) = 'admin' then 'Pronari' else ow.name end, 'note', s.note, 'voidReason', s.void_reason)
+  from churros.sales s left join churros.staff st on st.id = s.staff_id left join churros.customers c on c.id = s.customer_id left join churros.staff ow on ow.id = s.owner_id
   where s.id = p_id $$;
 
 create or replace function churros.check_pin(p text) returns void language plpgsql immutable as $$
@@ -583,7 +608,8 @@ language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token); sh churros.shifts; ono int; sid bigint; sub numeric := 0; disc numeric := 0; tot numeric; cust uuid := p_customer;
   it record; cd record; m text[]; k text; i bigint; c text; r record; amt numeric; n int := 0;
 begin
-  if p_pay not in ('cash','card','wolt','kitchen') then raise exception 'PAY' using errcode='P0001'; end if;
+  if p_pay not in ('cash','card','wolt','kitchen') and not (p_pay = 'owner' and coalesce(current_setting('wc.owner_ok', true), '') = '1') then raise exception 'PAY' using errcode='P0001'; end if;
+  if p_pay = 'owner' and (p_customer is not null or json_array_length(coalesce(p_codes,'[]'::json)) > 0) then raise exception 'INPUT' using errcode='P0001'; end if;
   if p_items is null or json_array_length(p_items) = 0 then raise exception 'EMPTY' using errcode='P0001'; end if;
   if json_array_length(p_items) > 60 or json_array_length(coalesce(p_codes,'[]'::json)) > 10 then raise exception 'INPUT' using errcode='P0001'; end if;
   if cust is not null and not exists (select 1 from churros.customers where id = cust) then raise exception 'NOTFOUND' using errcode='P0001'; end if;
@@ -591,9 +617,9 @@ begin
   select * into sh from churros.shifts where closed_at is null;
   if sh.id is null then raise exception 'NOSHIFT' using errcode='P0001'; end if;
   if sh.staff_id is distinct from s.id and s.role = 'staff' then raise exception 'SHIFTOTHER' using errcode='P0001'; end if;
-  -- the order number starts again at 1 every day
+  -- the order number starts again at 1 every day (after the day close, or at 05:00)
   perform pg_advisory_xact_lock(7171);
-  select coalesce(max(order_no), 0) + 1 into ono from churros.sales where (created_at at time zone 'Europe/Belgrade')::date = churros.today();
+  select coalesce(max(order_no), 0) + 1 into ono from churros.sales where created_at > churros.order_start();
   insert into churros.sales(staff_id, customer_id, subtotal, discount, total, pay, shift_id, order_no) values (s.id, cust, 0, 0, 0, p_pay, sh.id, ono) returning id into sid;
   for it in select (x->>'id')::int pid, (x->>'qty')::int q,
       case when json_typeof(x->'sauces') = 'array' then array(select json_array_elements_text(x->'sauces')) end sc from json_array_elements(p_items) x loop
@@ -662,26 +688,30 @@ create or replace function public.wc_sales(p_token text, p_day date) returns jso
 declare s churros.staff := churros.staff_of(p_token, true); d date := coalesce(p_day, churros.today());
 begin
   return json_build_object('day', d,
-    'sum', (select json_build_object('count', count(*) filter (where voided_at is null),
-              'total', coalesce(sum(total) filter (where voided_at is null),0),
+    'sum', (select json_build_object('count', count(*) filter (where voided_at is null and pay <> 'owner'),
+              'total', coalesce(sum(total) filter (where voided_at is null and pay <> 'owner'),0),
               'cash', coalesce(sum(total) filter (where voided_at is null and pay='cash'),0),
               'card', coalesce(sum(total) filter (where voided_at is null and pay='card'),0),
               'wolt', coalesce(sum(total) filter (where voided_at is null and pay='wolt'),0),
               'kitchen', coalesce(sum(total) filter (where voided_at is null and pay='kitchen'),0),
-              'discount', coalesce(sum(discount) filter (where voided_at is null),0),
+              'discount', coalesce(sum(discount) filter (where voided_at is null and pay <> 'owner'),0),
+              'owner', coalesce(sum(total) filter (where voided_at is null and pay='owner'),0),
+              'ownerN', count(*) filter (where voided_at is null and pay='owner'),
               'voided', count(*) filter (where voided_at is not null),
-              'fiscalPending', count(*) filter (where voided_at is null and fiscal_status <> 'done'))
+              'fiscalPending', count(*) filter (where voided_at is null and fiscal_status not in ('done','none')))
             from churros.sales where (created_at at time zone 'Europe/Belgrade')::date = d),
     'list', coalesce((select json_agg(churros.sale_json(id) order by created_at desc) from churros.sales
             where (created_at at time zone 'Europe/Belgrade')::date = d), '[]'::json));
 end $$;
 
-create or replace function public.wc_sale_void(p_token text, p_id bigint) returns json language plpgsql as $$
+drop function if exists public.wc_sale_void(text, bigint);
+create or replace function public.wc_sale_void(p_token text, p_id bigint, p_reason text) returns json language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token, true); sl churros.sales; o record; dsc record;
 begin
+  if length(trim(coalesce(p_reason,''))) < 3 or length(p_reason) > 200 then raise exception 'REASON' using errcode='P0001'; end if;
   select * into sl from churros.sales where id = p_id for update;
   if sl.id is null or sl.voided_at is not null then raise exception 'INPUT' using errcode='P0001'; end if;
-  update churros.sales set voided_at = now(), voided_by = s.id where id = sl.id;
+  update churros.sales set voided_at = now(), voided_by = s.id, void_reason = trim(p_reason) where id = sl.id;
   perform churros.stock_apply(sl.id, 1, s.id);
   for o in select * from churros.orders where sale_id = sl.id and undone_at is null loop
     update churros.orders set undone_at = now() where id = o.id;
@@ -718,7 +748,7 @@ begin
      'salesToday', (select coalesce(sum(total),0) from churros.tickets where (created_at at time zone 'Europe/Belgrade')::date = d),
      'cashToday', (select coalesce(sum(total),0) from churros.tickets where pay='cash' and (created_at at time zone 'Europe/Belgrade')::date = d),
      'cardToday', (select coalesce(sum(total),0) from churros.tickets where pay='card' and (created_at at time zone 'Europe/Belgrade')::date = d),
-     'fiscalPending', (select count(*) from churros.sales where voided_at is null and fiscal_status <> 'done'),
+     'fiscalPending', (select count(*) from churros.sales where voided_at is null and fiscal_status not in ('done','none')),
      'lowStock', (select count(*) from churros.stock_items where active and qty <= min_qty),
      'salesMonth', (select coalesce(sum(total),0) from churros.tickets where date_trunc('month',(created_at at time zone 'Europe/Belgrade')) = date_trunc('month', d::timestamp)),
      'activeMonth', (select count(distinct customer_id) from churros.tickets where customer_id is not null and (created_at at time zone 'Europe/Belgrade')::date > d - 30),
@@ -726,7 +756,8 @@ begin
                   + (select count(*) from churros.promo_uses where used_at is not null)
                   + (select count(*) from churros.offers where used_at is not null),
      'giftsOpen', (select count(*) from churros.vouchers where used_at is null),
-     'pointsOpen', (select coalesce(sum(pts),0) from churros.points)),
+     'pointsOpen', (select coalesce(sum(pts),0) from churros.points),
+     'ownerMonth', (select coalesce(sum(total),0) from churros.sales where pay = 'owner' and voided_at is null and date_trunc('month',(created_at at time zone 'Europe/Belgrade')) = date_trunc('month', d::timestamp))),
    -- today, live: by hour and channel, by channel, by product, and every sale in order
    'live', (select json_build_object(
       'hour', extract(hour from now() at time zone 'Europe/Belgrade')::int,
@@ -1053,19 +1084,25 @@ end $$;
 
 -- ---------------------------------------------------------------- shifts
 create or replace function churros.shift_json(p_id bigint) returns json language sql stable as $$
+  with x as (select * from churros.sales where shift_id = p_id),
+       m as (select coalesce(sum(amount) filter (where kind='in'),0) cin, coalesce(sum(amount) filter (where kind='out'),0) cout from churros.cash_moves where shift_id = p_id)
   select json_build_object('id', h.id, 'staff', st.name, 'staffId', h.staff_id,
     'opened', to_char(h.opened_at at time zone 'Europe/Belgrade','DD.MM HH24:MI'), 'closed', to_char(h.closed_at at time zone 'Europe/Belgrade','DD.MM HH24:MI'),
     'closedBy', cb.name, 'zNo', h.z_no, 'zDone', h.z_done_at is not null, 'openCash', h.open_cash, 'counted', h.counted_cash, 'note', h.note, 'endOfDay', h.end_of_day,
-    'count', (select count(*) from churros.sales where shift_id = h.id and voided_at is null),
-    'voided', (select count(*) from churros.sales where shift_id = h.id and voided_at is not null),
-    'total', (select coalesce(sum(total),0) from churros.sales where shift_id = h.id and voided_at is null),
-    'discount', (select coalesce(sum(discount),0) from churros.sales where shift_id = h.id and voided_at is null),
+    'count', (select count(*) from x where voided_at is null and pay <> 'owner'),
+    'voided', (select count(*) from x where voided_at is not null),
+    'total', (select coalesce(sum(total),0) from x where voided_at is null and pay <> 'owner'),
+    'discount', (select coalesce(sum(discount),0) from x where voided_at is null and pay <> 'owner'),
     'pays', (select json_build_object('card', coalesce(sum(total) filter (where pay='card'),0), 'wolt', coalesce(sum(total) filter (where pay='wolt'),0),
-             'cash', coalesce(sum(total) filter (where pay='cash'),0), 'kitchen', coalesce(sum(total) filter (where pay='kitchen'),0))
-             from churros.sales where shift_id = h.id and voided_at is null),
-    'expected', h.open_cash + (select coalesce(sum(total),0) from churros.sales where shift_id = h.id and voided_at is null and pay = 'cash'),
-    'fiscalPending', (select count(*) from churros.sales where shift_id = h.id and voided_at is null and fiscal_status <> 'done'))
-  from churros.shifts h left join churros.staff st on st.id = h.staff_id left join churros.staff cb on cb.id = h.closed_by where h.id = p_id $$;
+             'cash', coalesce(sum(total) filter (where pay='cash'),0), 'kitchen', coalesce(sum(total) filter (where pay='kitchen'),0),
+             'owner', coalesce(sum(total) filter (where pay='owner'),0), 'ownerN', count(*) filter (where pay='owner'))
+             from x where voided_at is null),
+    'cashIn', m.cin, 'cashOut', m.cout,
+    'moves', coalesce((select json_agg(json_build_object('k', c.kind, 'a', c.amount, 'n', c.note, 'by', cs.name, 't', to_char(c.created_at at time zone 'Europe/Belgrade','HH24:MI')) order by c.id)
+             from churros.cash_moves c left join churros.staff cs on cs.id = c.staff_id where c.shift_id = h.id), '[]'::json),
+    'expected', h.open_cash + m.cin - m.cout + (select coalesce(sum(total),0) from x where voided_at is null and pay = 'cash'),
+    'fiscalPending', (select count(*) from x where voided_at is null and fiscal_status not in ('done','none')))
+  from churros.shifts h cross join m left join churros.staff st on st.id = h.staff_id left join churros.staff cb on cb.id = h.closed_by where h.id = p_id $$;
 
 -- The open shift (if any) and what this person may do with it.
 create or replace function public.wc_shift_current(p_token text) returns json language plpgsql stable as $$
@@ -1089,25 +1126,38 @@ end $$;
 
 -- The day in one report: the fiscal part (receipts, Wolt, POS: what the Z report of the fiscal register holds) and every sale.
 create or replace function public.wc_day_report(p_token text, p_day date) returns json language plpgsql stable as $$
-declare s churros.staff := churros.staff_of(p_token); d date := coalesce(p_day, churros.today());
+declare s churros.staff := churros.staff_of(p_token); d date := p_day; t0 timestamptz := churros.bday_start(); lbl text;
 begin
-  if d <> churros.today() and s.role = 'staff' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
-  return (with x as (select * from churros.sales where (created_at at time zone 'Europe/Belgrade')::date = d)
-    select json_build_object('day', to_char(d,'DD.MM.YYYY'), 'now', to_char(now() at time zone 'Europe/Belgrade','DD.MM.YYYY HH24:MI'),
+  if d is not null and d <> churros.today() and s.role = 'staff' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  if d is null then
+    -- the open business day: from the last day close until now (a shop open past midnight stays one day)
+    select case when f is null or f = churros.today() then to_char(churros.today(),'DD.MM.YYYY') else to_char(f,'DD.MM')||'–'||to_char(churros.today(),'DD.MM.YYYY') end into lbl
+      from (select min((opened_at at time zone 'Europe/Belgrade')::date) f from churros.shifts where opened_at > t0) z;
+  else lbl := to_char(d,'DD.MM.YYYY'); end if;
+  return (with x as (select * from churros.sales where case when d is null then created_at > t0 else (created_at at time zone 'Europe/Belgrade')::date = d end)
+    select json_build_object('day', lbl, 'now', to_char(now() at time zone 'Europe/Belgrade','DD.MM.YYYY HH24:MI'),
       'pays', (select json_build_object(
           'card', json_build_object('t', coalesce(sum(total) filter (where pay='card'),0), 'n', count(*) filter (where pay='card')),
           'wolt', json_build_object('t', coalesce(sum(total) filter (where pay='wolt'),0), 'n', count(*) filter (where pay='wolt')),
           'cash', json_build_object('t', coalesce(sum(total) filter (where pay='cash'),0), 'n', count(*) filter (where pay='cash')),
-          'kitchen', json_build_object('t', coalesce(sum(total) filter (where pay='kitchen'),0), 'n', count(*) filter (where pay='kitchen')))
+          'kitchen', json_build_object('t', coalesce(sum(total) filter (where pay='kitchen'),0), 'n', count(*) filter (where pay='kitchen')),
+          'owner', json_build_object('t', coalesce(sum(total) filter (where pay='owner'),0), 'n', count(*) filter (where pay='owner')))
         from x where voided_at is null),
-      'count', (select count(*) from x where voided_at is null),
-      'total', (select coalesce(sum(total),0) from x where voided_at is null),
-      'discount', (select coalesce(sum(discount),0) from x where voided_at is null),
+      'count', (select count(*) from x where voided_at is null and pay <> 'owner'),
+      'total', (select coalesce(sum(total),0) from x where voided_at is null and pay <> 'owner'),
+      'discount', (select coalesce(sum(discount),0) from x where voided_at is null and pay <> 'owner'),
       'voided', (select count(*) from x where voided_at is not null),
-      'orders', (select coalesce(max(order_no),0) from x),
+      'orders', (select count(*) from x),
+      'cashIn', (select coalesce(sum(c.amount),0) from churros.cash_moves c join churros.shifts h on h.id = c.shift_id where c.kind = 'in' and case when d is null then h.opened_at > t0 else (h.opened_at at time zone 'Europe/Belgrade')::date = d end),
+      'cashOut', (select coalesce(sum(c.amount),0) from churros.cash_moves c join churros.shifts h on h.id = c.shift_id where c.kind = 'out' and case when d is null then h.opened_at > t0 else (h.opened_at at time zone 'Europe/Belgrade')::date = d end),
       'items', coalesce((select json_agg(json_build_object('n', n, 'q', q) order by q desc, n) from
-          (select i.name n, sum(i.qty)::int q from churros.sale_items i join x on x.id = i.sale_id where x.voided_at is null group by i.name) z), '[]'::json),
-      'shifts', coalesce((select json_agg(churros.shift_json(id) order by opened_at) from churros.shifts where (opened_at at time zone 'Europe/Belgrade')::date = d or closed_at is null), '[]'::json)));
+          (select i.name n, sum(i.qty)::int q from churros.sale_items i join x on x.id = i.sale_id where x.voided_at is null and x.pay <> 'owner' group by i.name) z), '[]'::json),
+      'ownerItems', coalesce((select json_agg(json_build_object('n', n, 'q', q, 'by', b) order by b, n) from
+          (select i.name n, sum(i.qty)::int q, coalesce(x.owner_name,'') b from churros.sale_items i
+             join (select x.*, case when ow.role = 'admin' and lower(ow.name) = 'admin' then 'Pronari' else ow.name end owner_name from x left join churros.staff ow on ow.id = x.owner_id) x on x.id = i.sale_id
+            where x.voided_at is null and x.pay = 'owner' group by i.name, x.owner_name) z), '[]'::json),
+      'shifts', coalesce((select json_agg(churros.shift_json(id) order by opened_at) from churros.shifts
+          where case when d is null then opened_at > t0 or closed_at is null else (opened_at at time zone 'Europe/Belgrade')::date = d end), '[]'::json)));
 end $$;
 
 -- Close the open shift: one's own, or anyone's for a manager / the owner. p_end closes the day, and needs the Z report
@@ -1125,7 +1175,7 @@ begin
   update churros.shifts set closed_at = now(), closed_by = s.id, counted_cash = p_counted, note = nullif(trim(coalesce(p_note,'')),''),
     end_of_day = coalesce(p_end,false),
     z_no = case when p_end then nullif(trim(coalesce(p_zno,'')),'') end, z_done_at = case when p_end then now() end, day_report_at = case when p_end then now() end,
-    expected_cash = h.open_cash + (select coalesce(sum(total),0) from churros.sales where shift_id = h.id and voided_at is null and pay = 'cash') where id = h.id;
+    expected_cash = (churros.shift_json(h.id)->>'expected')::numeric where id = h.id;
   return churros.shift_json(h.id);
 end $$;
 
@@ -1136,4 +1186,91 @@ begin
     where (opened_at at time zone 'Europe/Belgrade')::date = d or (closed_at is null)), '[]'::json);
 end $$;
 
-insert into churros.meta(k,v) values ('version','18') on conflict (k) do update set v = excluded.v;
+-- ---------------------------------------------------------------- v19: owner consumption, cash in/out, the shift's sales
+-- Owners and managers: the people who may take products without paying.
+create or replace function public.wc_owners(p_token text) returns json language plpgsql stable as $$
+declare s churros.staff := churros.staff_of(p_token);
+begin
+  return coalesce((select json_agg(json_build_object('id', id, 'name', case when role = 'admin' and lower(name) = 'admin' then 'Pronari' else name end, 'role', role, 'me', id = s.id)
+    order by case role when 'admin' then 0 else 1 end, name) from churros.staff where role in ('admin','manager')), '[]'::json);
+end $$;
+
+-- An owner or manager takes products without paying. Recorded at the till like a sale (order number, stock), but not revenue,
+-- not fiscal and without points. When someone else records it, the owner confirms with their own PIN.
+create or replace function public.wc_owner_take(p_token text, p_owner uuid, p_pin text, p_items json, p_note text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token); o churros.staff; r json; sid bigint;
+begin
+  if length(coalesce(p_note,'')) > 200 then raise exception 'INPUT' using errcode='P0001'; end if;
+  select * into o from churros.staff where id = p_owner and role in ('admin','manager');
+  if o.id is null then raise exception 'NOTFOUND' using errcode='P0001'; end if;
+  if o.id <> s.id then
+    if o.locked_until > now() then return json_build_object('error','LOCKED'); end if;
+    if o.pin_hash <> crypt(coalesce(p_pin,''), o.pin_hash) then
+      update churros.staff set fails = case when fails + 1 >= 5 then 0 else fails + 1 end,
+        locked_until = case when fails + 1 >= 5 then now() + interval '15 minutes' else locked_until end where id = o.id;
+      return json_build_object('error','PIN');
+    end if;
+    update churros.staff set fails = 0, locked_until = null where id = o.id;
+  end if;
+  perform set_config('wc.owner_ok', '1', true);
+  r := public.wc_sale_create(p_token, null, p_items, '[]'::json, 'owner', null);
+  perform set_config('wc.owner_ok', '', true);
+  sid := (r->'sale'->>'id')::bigint;
+  update churros.sales set owner_id = o.id, note = nullif(trim(coalesce(p_note,'')),''), fiscal_status = 'none' where id = sid;
+  return churros.sale_json(sid);
+end $$;
+
+-- What the owners took in a period (default: this month): by person, by product, every entry.
+create or replace function public.wc_owner_use(p_token text, p_from date, p_to date) returns json language plpgsql stable as $$
+declare s churros.staff := churros.staff_of(p_token, true); f date := coalesce(p_from, date_trunc('month', churros.today())::date); t date := coalesce(p_to, churros.today());
+begin
+  if t < f or t - f > 366 then raise exception 'INPUT' using errcode='P0001'; end if;
+  return (with x as (select sl.*, case when ow.role = 'admin' and lower(ow.name) = 'admin' then 'Pronari' else coalesce(ow.name,'—') end who
+                     from churros.sales sl left join churros.staff ow on ow.id = sl.owner_id
+                     where sl.pay = 'owner' and sl.voided_at is null and (sl.created_at at time zone 'Europe/Belgrade')::date between f and t)
+    select json_build_object('from', f, 'to', t,
+      'total', (select coalesce(sum(total),0) from x), 'count', (select count(*) from x),
+      'people', coalesce((select json_agg(json_build_object('n', who, 'c', c, 't', tt) order by tt desc) from (select who, count(*) c, sum(total) tt from x group by who) z), '[]'::json),
+      'items', coalesce((select json_agg(json_build_object('n', n, 'q', q, 't', tt) order by q desc, n) from
+          (select i.name n, sum(i.qty)::int q, sum(i.line_total) tt from churros.sale_items i join x on x.id = i.sale_id group by i.name) z), '[]'::json),
+      'list', coalesce((select json_agg(churros.sale_json(id) order by created_at desc) from (select id, created_at from x order by created_at desc limit 300) z), '[]'::json),
+      'voided', (select count(*) from churros.sales where pay = 'owner' and voided_at is not null and (created_at at time zone 'Europe/Belgrade')::date between f and t)));
+end $$;
+
+-- The open shift's sales, for the person at the till: reprint a ticket, mark a sale as fiscal.
+create or replace function public.wc_shift_sales(p_token text) returns json language plpgsql stable as $$
+declare s churros.staff := churros.staff_of(p_token); h churros.shifts;
+begin
+  select * into h from churros.shifts where closed_at is null;
+  if h.id is null then return '[]'::json; end if;
+  if h.staff_id is distinct from s.id and s.role = 'staff' then raise exception 'FORBIDDEN' using errcode='P0001'; end if;
+  return coalesce((select json_agg(churros.sale_json(id) order by created_at desc) from churros.sales where shift_id = h.id), '[]'::json);
+end $$;
+
+-- Cash put into or taken out of the drawer during a shift (change from the bank, paying a supplier, to the safe), with a reason.
+create or replace function public.wc_cash_move(p_token text, p_kind text, p_amount numeric, p_note text) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token); h churros.shifts;
+begin
+  if p_kind not in ('in','out') or p_amount is null or p_amount <= 0 or p_amount > 100000 then raise exception 'INPUT' using errcode='P0001'; end if;
+  if length(trim(coalesce(p_note,''))) < 3 or length(p_note) > 200 then raise exception 'REASON' using errcode='P0001'; end if;
+  select * into h from churros.shifts where closed_at is null for update;
+  if h.id is null then raise exception 'NOSHIFT' using errcode='P0001'; end if;
+  if h.staff_id is distinct from s.id and s.role = 'staff' then raise exception 'SHIFTOTHER' using errcode='P0001'; end if;
+  insert into churros.cash_moves(shift_id, staff_id, kind, amount, note) values (h.id, s.id, p_kind, round(p_amount, 2), trim(p_note));
+  return public.wc_shift_current(p_token);
+end $$;
+
+-- v19 stock: the Mini Churros Cup takes one 8 oz cup, if it has no cup yet. Once per database.
+do $$
+declare g bigint;
+begin
+  if exists (select 1 from churros.meta where k = 'stock_v19') then return; end if;
+  select id into g from churros.stock_items where active and lower(name) = 'gota 8 oz';
+  if g is not null and exists (select 1 from churros.products where id = 4)
+     and not exists (select 1 from churros.recipes r join churros.stock_items si on si.id = r.item_id where r.product_id = 4 and si.name ilike 'gota%') then
+    insert into churros.recipes(product_id, item_id, qty) values (4, g, 1);
+  end if;
+  insert into churros.meta(k, v) values ('stock_v19', '1');
+end $$;
+
+insert into churros.meta(k,v) values ('version','19') on conflict (k) do update set v = excluded.v;

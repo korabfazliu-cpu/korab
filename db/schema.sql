@@ -232,11 +232,22 @@ begin
   return s;
 end $$;
 
+-- v22: a permanent discount for a customer, per product, set by an owner or manager. The till applies it by itself.
+create table if not exists churros.cust_discounts(
+  customer_id uuid not null references churros.customers on delete cascade,
+  product_id int not null references churros.products on delete cascade,
+  pct int not null check (pct between 1 and 100),
+  set_by uuid references churros.staff on delete set null, set_at timestamptz not null default now(),
+  primary key (customer_id, product_id));
+alter table churros.sale_discounts drop constraint if exists sale_discounts_kind_check;
+alter table churros.sale_discounts add constraint sale_discounts_kind_check check (kind in ('V','P','O','C'));
+
 create or replace function churros.card(p_id uuid) returns json language sql stable as $$
   select json_build_object(
     'id', c.id, 'mid', c.mid, 'name', c.name, 'surname', c.surname, 'email', c.email, 'phone', c.phone,
     'bday', c.bday, 'bdayY', c.bday_year, 'created', (extract(epoch from c.created_at)*1000)::bigint,
     'pp', coalesce((select json_object_agg(product_id, pts) from churros.points where customer_id = c.id and pts > 0), '{}'::json),
+    'disc', coalesce((select json_object_agg(product_id, pct) from churros.cust_discounts where customer_id = c.id), '{}'::json),
     'points', coalesce((select sum(pts) from churros.points where customer_id = c.id), 0),
     'vouchers', coalesce((select json_agg(json_build_object('id',id,'n',name,'v',value,'kind',kind,'code',code) order by id)
                  from churros.vouchers where customer_id = c.id and used_at is null), '[]'::json),
@@ -662,6 +673,18 @@ begin
     insert into churros.sale_discounts(sale_id, kind, ref_id, title, amount) values (sid, k, i, r.title, amt);
     disc := disc + amt;
   end loop;
+  -- the customer's permanent discount, per product, from the database only (staff cannot change it)
+  if cust is not null and p_pay <> 'owner' then
+    for cd in select i.product_id pid, min(i.name) pname, sum(i.line_total) lt, d.pct from churros.sale_items i
+               join churros.cust_discounts d on d.customer_id = cust and d.product_id = i.product_id
+              where i.sale_id = sid group by i.product_id, d.pct loop
+      amt := round(cd.lt * cd.pct / 100.0, 2);
+      if amt > 0 then
+        insert into churros.sale_discounts(sale_id, kind, ref_id, title, amount) values (sid, 'C', cd.pid, '−' || cd.pct || '% ' || cd.pname || ' (zbritje e klientit)', amt);
+        disc := disc + amt;
+      end if;
+    end loop;
+  end if;
   disc := least(disc, sub);
   tot := sub - disc;
   perform churros.stock_apply(sid, -1, s.id);
@@ -672,8 +695,12 @@ begin
   -- loyalty points for the customer: 1 € = 1 point per product, as before
   if cust is not null then
     -- points on what the customer actually paid: each product's share of the total after discounts
-    for it in select product_id pid, sum(qty)::int q, sum(line_total) lt, round(sum(line_total) * tot / nullif(sub,0), 2) pp
-               from churros.sale_items where sale_id = sid group by product_id loop
+    -- each product's own customer discount first, then the other discounts shared in proportion
+    for it in with cdx as (select ref_id pid, sum(amount) a from churros.sale_discounts where sale_id = sid and kind = 'C' group by ref_id),
+                   ct as (select coalesce(sum(a),0) a from cdx)
+               select i.product_id pid, sum(i.qty)::int q, sum(i.line_total) lt,
+                      round((sum(i.line_total) - coalesce(max(cdx.a),0)) * tot / nullif(sub - (select a from ct), 0), 2) pp
+               from churros.sale_items i left join cdx on cdx.pid = i.product_id where i.sale_id = sid group by i.product_id loop
       if coalesce(it.pp,0) > 0 then
         insert into churros.points(customer_id,product_id,pts) values (cust, it.pid, it.pp)
           on conflict (customer_id,product_id) do update set pts = churros.points.pts + excluded.pts;
@@ -721,6 +748,7 @@ begin
   for dsc in select * from churros.sale_discounts where sale_id = sl.id loop
     if dsc.kind = 'V' then update churros.vouchers set used_at = null, used_by = null where id = dsc.ref_id;
     elsif dsc.kind = 'P' then update churros.promo_uses set used_at = null, used_by = null where id = dsc.ref_id;
+    elsif dsc.kind = 'C' then null;
     else update churros.offers set used_at = null, used_by = null, expires_at = null where id = dsc.ref_id; end if;
   end loop;
   return churros.sale_json(sl.id);
@@ -807,7 +835,9 @@ begin
       'orders',(select count(*) from churros.orders where customer_id=c.id and undone_at is null),
       'spent',(select coalesce(sum(total),0) from churros.orders where customer_id=c.id and undone_at is null),
       'last',(select to_char(max(created_at) at time zone 'Europe/Belgrade','DD.MM.YYYY') from churros.orders where customer_id=c.id and undone_at is null),
-      'created',to_char(c.created_at at time zone 'Europe/Belgrade','DD.MM.YYYY')) z
+      'created',to_char(c.created_at at time zone 'Europe/Belgrade','DD.MM.YYYY'),
+      'disc',(select max(pct) from churros.cust_discounts where customer_id=c.id),
+      'dn',(select count(*) from churros.cust_discounts where customer_id=c.id)) z
     from churros.customers c
     where lower(c.name||' '||c.surname||' '||c.email||' '||c.mid||' '||coalesce(c.phone,'')) like q
     order by c.created_at desc limit 300) y), '[]'::json);
@@ -817,6 +847,9 @@ create or replace function public.wc_customer(p_token text, p_id uuid) returns j
 declare s churros.staff := churros.staff_of(p_token, true);
 begin
   return json_build_object('card', churros.card(p_id),
+    'discs', coalesce((select json_agg(json_build_object('id', d.product_id, 'n', p.name, 'pct', d.pct, 'by', st.name,
+        'd', to_char(d.set_at at time zone 'Europe/Belgrade','DD.MM.YYYY')) order by p.name)
+      from churros.cust_discounts d join churros.products p on p.id = d.product_id left join churros.staff st on st.id = d.set_by where d.customer_id = p_id), '[]'::json),
     'history', coalesce((select json_agg(z) from (select json_build_object('id',o.id,'n',p.name,'q',o.qty,'total',o.total,'by',st.name,
         'undone',o.undone_at is not null,'d',to_char(o.created_at at time zone 'Europe/Belgrade','DD.MM.YYYY HH24:MI')) z
       from churros.orders o join churros.products p on p.id=o.product_id left join churros.staff st on st.id=o.staff_id
@@ -1316,4 +1349,19 @@ begin
   insert into churros.meta(k, v) values ('stock_v19', '1');
 end $$;
 
-insert into churros.meta(k,v) values ('version','21') on conflict (k) do update set v = excluded.v;
+-- Owner / manager: replace a customer's permanent discounts. p_items: [{"id":28,"pct":30}, ...]; [] removes them all.
+create or replace function public.wc_cust_disc_set(p_token text, p_customer uuid, p_items json) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token, true); x record;
+begin
+  if not exists (select 1 from churros.customers where id = p_customer) then raise exception 'NOTFOUND' using errcode='P0001'; end if;
+  if p_items is null or json_typeof(p_items) <> 'array' or json_array_length(p_items) > 100 then raise exception 'INPUT' using errcode='P0001'; end if;
+  delete from churros.cust_discounts where customer_id = p_customer;
+  for x in select (e->>'id')::int pid, (e->>'pct')::int pct from json_array_elements(p_items) e loop
+    if x.pct is null or x.pct < 1 or x.pct > 100 or not exists (select 1 from churros.products where id = x.pid and price is not null) then raise exception 'PCT' using errcode='P0001'; end if;
+    insert into churros.cust_discounts(customer_id, product_id, pct, set_by) values (p_customer, x.pid, x.pct, s.id)
+      on conflict (customer_id, product_id) do update set pct = excluded.pct, set_by = excluded.set_by, set_at = now();
+  end loop;
+  return public.wc_customer(p_token, p_customer);
+end $$;
+
+insert into churros.meta(k,v) values ('version','22') on conflict (k) do update set v = excluded.v;

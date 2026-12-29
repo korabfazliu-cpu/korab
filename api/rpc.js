@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SCHEMA_VERSION = '21';
+const SCHEMA_VERSION = '22';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -48,6 +48,7 @@ const FN = {
   dashboard:     ['wc_dashboard',     ['token'], ['text']],
   customers:     ['wc_customers',     ['token', 'q'], ['text', 'text']],
   customer:      ['wc_customer',      ['token', 'id'], ['text', 'uuid']],
+  custDiscSet:   ['wc_cust_disc_set', ['token', 'customer', 'items'], ['text', 'uuid', 'json']],
   resetPin:      ['wc_reset_pin',     ['token', 'id', 'pin'], ['text', 'uuid', 'text']],
   giveGift:      ['wc_give_gift',     ['token', 'id', 'name'], ['text', 'uuid', 'text']],
   promos:        ['wc_promos',        ['token'], ['text']],

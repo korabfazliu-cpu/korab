@@ -101,6 +101,7 @@ Testi i plotë i një dite pune (21.11.2026): 38/38 kontrolle (shitjet në 4 më
 | **Anulimi me arsye** | Pronari/menaxheri anulon vetëm duke shkruar arsyen; arsyeja shfaqet te Shitjet dhe te kuponi. |
 | **Dita e punës** | Raporti ditor dhe Z-krahasimi përfshijnë gjithçka **nga mbyllja e fundit e ditës**, edhe pas mesnatës. Numri i porosisë rifillon pas mbylljes së ditës (ose në orën 05:00 nëse dita s'është mbyllur). |
 | **Shkurtore** | F9 përfundo · F2 kërko produktin · F4 mbaj porosinë. |
+| **Zbritja e përhershme e klientit** | Te Klientët (pronari/menaxheri): kërkohet klienti me email, "Vendos zbritje të përhershme" dhe shkruhet % për produktet (ose "Të gjitha" për një kategori, p.sh. −30% kafet, −10% Churros Standard). Mbetet deri sa ta ndryshojnë adminët. Kur klienti skanohet ose gjendet te arka, zbritja aplikohet **vetë**, nga serveri; stafi s'mund ta ndryshojë as ta heqë. Kuponi e emërton çdo zbritje; pikët llogariten mbi shumën e paguar për secilin produkt. Klienti e sheh te Kuleta. Shënohet kush e vendosi dhe kur. |
 | **Pronarët dhe emrat** | Pronari mund të shtojë një pronar tjetër (rol "Pronar", të njëjtat të drejta) dhe t'i ndryshojë emrin çdo përdoruesi, edhe vetes (emri është edhe hyrja). Pronari i fundit nuk mund të fshihet. Pronarët dhe menaxherët kanë "Kodi im" për fatura 0 €. |
 
 Testi (29.12.2026): 67/67 kontrolle në server dhe 35/35 në shfletues (desktop, tablet, telefon).

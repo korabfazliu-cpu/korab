@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SCHEMA_VERSION = '20';
+const SCHEMA_VERSION = '21';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -68,6 +68,7 @@ const FN = {
   recipeItemSet: ['wc_recipe_item_set', ['token', 'item', 'items'], ['text', 'bigint', 'json']],
   recipeSet:     ['wc_recipe_set',    ['token', 'product', 'items'], ['text', 'int', 'json']],
   delStaff:      ['wc_del_staff',     ['token', 'id'], ['text', 'uuid']],
+  staffRename:   ['wc_staff_rename',  ['token', 'id', 'name'], ['text', 'uuid', 'text']],
   ownerQr:       ['wc_owner_qr',      ['token', 'old'], ['text', 'text']],
   ownerPeek:     ['wc_owner_peek',    ['token', 'code'], ['text', 'text']],
   ownerTake:     ['wc_owner_take',    ['token', 'code', 'items', 'note'], ['text', 'text', 'json', 'text']],

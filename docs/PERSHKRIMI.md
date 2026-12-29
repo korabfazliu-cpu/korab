@@ -101,6 +101,7 @@ Testi i plotë i një dite pune (21.11.2026): 38/38 kontrolle (shitjet në 4 më
 | **Anulimi me arsye** | Pronari/menaxheri anulon vetëm duke shkruar arsyen; arsyeja shfaqet te Shitjet dhe te kuponi. |
 | **Dita e punës** | Raporti ditor dhe Z-krahasimi përfshijnë gjithçka **nga mbyllja e fundit e ditës**, edhe pas mesnatës. Numri i porosisë rifillon pas mbylljes së ditës (ose në orën 05:00 nëse dita s'është mbyllur). |
 | **Shkurtore** | F9 përfundo · F2 kërko produktin · F4 mbaj porosinë. |
+| **Pronarët dhe emrat** | Pronari mund të shtojë një pronar tjetër (rol "Pronar", të njëjtat të drejta) dhe t'i ndryshojë emrin çdo përdoruesi, edhe vetes (emri është edhe hyrja). Pronari i fundit nuk mund të fshihet. Pronarët dhe menaxherët kanë "Kodi im" për fatura 0 €. |
 
 Testi (29.12.2026): 67/67 kontrolle në server dhe 35/35 në shfletues (desktop, tablet, telefon).
 

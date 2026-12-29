@@ -777,11 +777,11 @@ document.addEventListener('change',e=>{const n=e.target.name;
 let pkT=null;document.addEventListener('input',e=>{if(e.target.id==='pkq'){PK.q=e.target.value;clearTimeout(pkT);pkT=setTimeout(pickSearch,300)}});
 
 function stStaf(){const l=st.staff,own=isOwner();
- return `<div class="card"><b>Shto përdorues</b><div class="mut" style="margin:4px 0 6px">${own?'<b>Staf:</b> vetëm Arka (shitja deri te printimi i kuponit). <b>Menaxher:</b> gjithçka, edhe stoku dhe raportet.':'Menaxheri shton vetëm staf. Menaxherët i shton pronari.'}</div>`
- +(own?`<div class="paym" style="margin:6px 0"><button class="${st.nrole!=='manager'?'on':''}" data-a="st_nrole" data-v="staff">Staf</button><button class="${st.nrole==='manager'?'on':''}" data-a="st_nrole" data-v="manager">Menaxher</button></div>`:'')
- +`<input type="text" id="sn1" placeholder="Emri (përdoret për hyrje)" maxlength="40"><input type="text" inputmode="numeric" id="sp1" maxlength="6" placeholder="PIN (4–6 shifra)"><button class="btn" style="width:100%" data-a="st_addstaff">Shto ${own&&st.nrole==='manager'?'menaxherin':'stafin'}</button></div>`
- +'<h3>Përdoruesit</h3>'+(l==null?'<div class="card mut">Duke ngarkuar…</div>':l.map(s=>{const can=!s.me&&s.role!=='admin'&&(own||s.role==='staff');
-   return `<div class="card row"><span>👤 ${esc(s.role==='admin'?'Pronari (admin)':s.name)} <span class="rtag r-${s.role}">${ROLE[s.role]||s.role}</span>${s.me?' <span class="mut">(ti)</span>':''}</span>${can?`<span style="display:flex;gap:6px"><button class="btn ghost sm" data-a="st_setpin" data-v="${s.id}" data-n="${esc(s.name)}">PIN i ri</button><button class="btn ghost sm" data-a="st_del" data-v="${s.id}">Fshi</button></span>`:''}</div>`}).join(''))
+ return `<div class="card"><b>Shto përdorues</b><div class="mut" style="margin:4px 0 6px">${own?'<b>Staf:</b> vetëm Arka (shitja deri te printimi i kuponit). <b>Menaxher:</b> gjithçka, edhe stoku dhe raportet. <b>Pronar:</b> si ti, edhe shton menaxherë e pronarë. Menaxherët dhe pronarët kanë “Kodi im” për fatura 0 €.':'Menaxheri shton vetëm staf. Menaxherët i shton pronari.'}</div>`
+ +(own?`<div class="paym" style="margin:6px 0;grid-template-columns:1fr 1fr 1fr">${[['staff','Staf'],['manager','Menaxher'],['admin','Pronar']].map(([k,l])=>`<button class="${(st.nrole||'staff')===k?'on':''}" data-a="st_nrole" data-v="${k}">${l}</button>`).join('')}</div>`:'')
+ +`<input type="text" id="sn1" placeholder="Emri (përdoret për hyrje)" maxlength="40"><input type="text" inputmode="numeric" id="sp1" maxlength="6" placeholder="PIN (4–6 shifra)"><button class="btn" style="width:100%" data-a="st_addstaff">Shto ${own&&st.nrole==='manager'?'menaxherin':own&&st.nrole==='admin'?'pronarin':'stafin'}</button></div>`
+ +'<h3>Përdoruesit</h3>'+(l==null?'<div class="card mut">Duke ngarkuar…</div>':l.map(s=>{const can=!s.me&&(own||s.role==='staff'),ren=own||s.role==='staff';
+   return `<div class="card row"><span>👤 ${esc(s.name)}${s.name==='admin'?' <span class="mut">(hyrja: admin)</span>':''} <span class="rtag r-${s.role}">${ROLE[s.role]||s.role}</span>${s.me?' <span class="mut">(ti)</span>':''}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${ren?`<button class="btn ghost sm" data-a="st_ren" data-v="${s.id}" data-n="${esc(s.name)}">Emri</button>`:''}${can?`<button class="btn ghost sm" data-a="st_setpin" data-v="${s.id}" data-n="${esc(s.name)}">PIN i ri</button><button class="btn ghost sm" data-a="st_del" data-v="${s.id}">Fshi</button>`:''}</span></div>`}).join(''))
  +`<div class="card"><b>Ndrysho PIN-in tënd</b><input type="password" inputmode="numeric" id="op" maxlength="6" placeholder="PIN-i aktual"><input type="password" inputmode="numeric" id="np" maxlength="6" placeholder="PIN-i i ri (4–6 shifra)"><button class="btn ghost" style="width:100%" data-a="st_cpin">Ndrysho</button></div>`}
 
 // ---- stock (manager / owner) ----
@@ -819,7 +819,7 @@ function stQR(){const cats=[...new Set([...CATS,...MENU.map(m=>m.c)])].filter(c=
  +cats.map(c=>`<h3 class="qcat">${esc(c)}</h3><div class="qgrid">${MENU.filter(m=>m.c===c&&m.p).map(m=>`<div class="qcard"><div class="qimg">${qrSvg(PQR(m.id))}</div><b>${esc(m.n)}</b><span>${K(m.p)} · ${fmtP(m.p)} pikë</span><i>WONDER-P:${m.id}</i></div>`).join('')}</div>`).join('')}
 
 function renderStaff(){const adm=isAdm();
- $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><b style="align-self:center">${isOwner()?'Pronar':esc(ST.name||'Staf')}${db.role&&db.role.t==='manager'?' · Menaxher':''}</b>${adm?'<button data-a="st_myqr"><span>▦</span>Kodi im</button>':''}<button data-a="st_out"><span>⎋</span>Dil</button></div>`;
+ $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><b style="align-self:center">${isOwner()?(ST.name&&ST.name!=='admin'?esc(ST.name)+' · Pronar':'Pronar'):esc(ST.name||'Staf')}${db.role&&db.role.t==='manager'?' · Menaxher':''}</b>${adm?'<button data-a="st_myqr"><span>▦</span>Kodi im</button>':''}<button data-a="st_out"><span>⎋</span>Dil</button></div>`;
  const tabs=adm?[['dash','Paneli'],['pos','Arka'],['sales','Shitjet'],['own','Konsumi'],['stock','Stoku'],['arka','Pikë'],['kl','Klientët'],['promo','Ofertat'],['staf','Stafi'],['qr','QR']]:[['pos','Arka']];
  if(!tabs.some(t=>t[0]===st.tab))st.tab='pos';$('main').classList.toggle('wide',st.tab==='pos'||st.tab==='sales'||st.tab==='dash'||st.tab==='stock'||st.tab==='own');
  let h=`<div class="tabs">${tabs.map(([k,l])=>`<button class="${st.tab===k?'on':''}" data-a="st_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -887,8 +887,9 @@ async function staffAct(a,b){const v=b.dataset.v,er=m=>{const e=$('ae');if(e)e.t
  else if(a==='st_addstaff'){const n=val('sn1'),pin=val('sp1');
   if(!n||n.toLowerCase()==='admin'){say('Shkruaj një emër të vlefshëm (jo "admin").',true);return}
   if(!/^\d{4,6}$/.test(pin)){say('PIN-i duhet të ketë 4 deri në 6 shifra.',true);return}
-  const role=isOwner()&&st.nrole==='manager'?'manager':'staff';st.staff=await run('addStaff',{token:ST.tok,name:n,pin,role});say(`${role==='manager'?'Menaxheri':'Stafi'} "${n}" u shtua. Hyrja: ${n} + PIN-i i zgjedhur.`)}
- else if(a==='st_del'){st.staff=await run('delStaff',{token:ST.tok,id:v});say('Stafi u fshi.')}
+  const role=isOwner()&&(st.nrole==='manager'||st.nrole==='admin')?st.nrole:'staff';st.staff=await run('addStaff',{token:ST.tok,name:n,pin,role});say(`${role==='manager'?'Menaxheri':role==='admin'?'Pronari':'Stafi'} "${n}" u shtua. Hyrja: ${n} + PIN-i i zgjedhur. Pas hyrjes së parë, PIN-in e ndryshon vetë te Stafi.`)}
+ else if(a==='st_ren'){const n=prompt('Emri i ri (me të hyn në arkë):',b.dataset.n||'');if(n==null)return;const t=n.trim();if(!t||t.toLowerCase()==='admin'){say('Shkruaj një emër të vlefshëm (jo "admin").',true);return}st.staff=await run('staffRename',{token:ST.tok,id:v,name:t});const me=(st.staff||[]).find(x=>x.me);if(me&&me.id===v){ST.name=t}say(`Emri u ndryshua në "${t}". Hyrja tani: ${t} + PIN-i.`)}
+ else if(a==='st_del'){if(!confirm('Ta fshijmë këtë përdorues?'))return;st.staff=await run('delStaff',{token:ST.tok,id:v});say('Përdoruesi u fshi.')}
  else if(a==='st_sf'){st.sf=v;render()}
  else if(a==='st_pcat'){POS.cat=v;posRefresh('grid');const g=document.querySelector('.pcats');if(g)g.querySelectorAll('.chp').forEach(x=>x.classList.toggle('on',x.dataset.v===v))}
  else if(a==='st_padd1'){posAdd(+v,1);posRefresh()}

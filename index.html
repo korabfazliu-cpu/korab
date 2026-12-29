@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Wonder Club">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Poppins:wght@400;500;600;700;800&display=swap">
 <style>
 :root{--pink:#F8C4DB;--pink2:#F4A3C8;--brown:#7C421C;--bg:#FFF3F8;--card:#fff;--text:#4a2a17;--muted:#9a6f5f;--line:#f6d3e3;--btn:#7C421C;--btnt:#fff;--on:#7C421C;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#2a1710;--card:#3a2218;--text:#ffe9f3;--muted:#d9a9bd;--line:#53332a;--btn:#F4A3C8;--btnt:#3a1d0d;--on:#F4A3C8;color-scheme:dark}}
@@ -407,6 +407,46 @@ main.wide{max-width:1280px}
 .aud{font-size:13px;font-weight:700;color:#4a2a17;margin-top:2px}.aud.some{color:#7C421C}
 .forme{align-self:flex-start;background:#fdeef5;color:#7C421C;border:1.5px solid #7C421C;border-radius:999px;font-size:11.5px;font-weight:800;padding:1px 8px;margin:2px 0 4px}
 </style>
+<style id="skinweb">
+/* "web" look for the customer app, like wonderchurros.com: white header, Shrikhand headings in brown, Poppins text,
+   pink (#FDC3D9) and pale pink (#FFF1F6) fields, soft cards, uppercase pill buttons. On with ?skin=web, off with ?skin=old. */
+body.skin-web{--pink:#FDC3D9;--pink2:#F6A9C9;--bg:#FFF1F6;--card:#fff;--text:#2E1A0F;--muted:#8a6a5c;--line:#F6D3E3;--btn:#7C421C;--btnt:#fff;--on:#7C421C;color-scheme:light;font-family:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;background:#FFF1F6;color:#2E1A0F}
+body.skin-web::before{background:#fff}
+.skin-web header{background:#fff;box-shadow:0 1px 0 rgba(124,66,28,.08)}
+.skin-web header img{height:40px}.skin-web header::after{display:none}
+.skin-web .fancy,.skin-web .ptitle,.skin-web h3,.skin-web .hero h2,.skin-web #auth h1,.skin-web .dh b,.skin-web .sheet h2,.skin-web .ctile b,.skin-web .dimg+h2{font-family:"Shrikhand",Georgia,serif!important;font-weight:400!important;color:#7C421C;text-shadow:none!important;letter-spacing:-.01em}
+.skin-web .ptitle{font-size:40px;text-align:left;margin:6px 2px 16px;line-height:1.05}.skin-web .ptitle::after{display:none}
+.skin-web h3{font-size:25px;margin:28px 2px 12px;line-height:1.1}.skin-web h3::after{display:none}
+.skin-web .card{border:0!important;border-radius:24px;box-shadow:0 6px 22px rgba(124,66,28,.08)}
+.skin-web .card.tkt{border:2px dashed #F2A9C7!important;box-shadow:none}
+.skin-web .hero{background:#FDC3D9!important;color:#7C421C!important;border:0!important;box-shadow:none!important;border-radius:28px}
+.skin-web .hero .mut,.skin-web .hero span{color:#7C421C}
+.skin-web .hero .how{background:#fff;color:#7C421C}
+.skin-web .hero .lvt{color:#1d7a3a;background:#fff}.skin-web .hero .lvt::before{background:#1d9a4a}
+.skin-web .hqr{box-shadow:0 6px 18px rgba(124,66,28,.15)}
+.skin-web .btn{text-transform:uppercase;letter-spacing:.06em;font-size:14px;font-weight:700;padding:14px 22px;box-shadow:none}
+.skin-web .btn.sm{padding:9px 16px;font-size:12px}
+.skin-web .btn.ghost{border:2px solid #7C421C;color:#7C421C;background:transparent}
+.skin-web .hero .btn{background:#7C421C;color:#fff}
+.skin-web .badge{background:#fff;color:#7C421C;border:0;text-shadow:none;font-family:"Poppins",sans-serif;font-weight:700;box-shadow:0 2px 10px rgba(124,66,28,.1)}
+.skin-web .ribbon{background:#fff!important;color:#7C421C!important;border:0!important;box-shadow:0 2px 10px rgba(124,66,28,.14)!important;text-transform:uppercase;letter-spacing:.08em;font-size:12px!important;font-weight:700;padding:5px 12px;text-shadow:none}
+.skin-web .ctile{border:0!important;box-shadow:none!important;border-radius:28px}.skin-web .ctile b{color:#fff;font-size:26px}
+.skin-web .go2{background:#fff;color:#7C421C}
+.skin-web #nav{box-shadow:0 10px 30px rgba(124,66,28,.16)}.skin-web #nav .on{background:#FDC3D9;color:#7C421C}
+.skin-web .dback{box-shadow:none;border:0;background:#fff}
+.skin-web .dfoot{border:0!important;box-shadow:none!important;background:#FDC3D9!important}.skin-web .dfoot .badge{background:#7C421C;color:#fff}
+.skin-web .dimg{border:0!important;box-shadow:none!important;background:#FDC3D9!important;border-radius:28px}
+.skin-web .mi .th{border:0;background:#FDC3D9;border-radius:20px}
+.skin-web a.wolt{box-shadow:none;border-radius:24px}
+.skin-web #auth{background:#FFF1F6!important}
+.skin-web #auth .blob{background:#FDC3D9}
+.skin-web #auth input{box-shadow:0 0 0 2px #F6D3E3}
+.skin-web .sheet{background:#FFF1F6}
+.skin-web .bellb{background:#FFF1F6}
+.skin-web .cdisc{border:0;background:#e9f7ee}
+.skin-web .slw .sl img,.skin-web .sl.ph img{border-radius:24px}
+.skin-web input[type=text],.skin-web input[type=tel],.skin-web input[type=date],.skin-web input[type=email],.skin-web input[type=password]{border-radius:14px}
+</style>
 </head>
 <body>
 <div id="auth"></div>
@@ -483,6 +523,9 @@ const CC=[['+46','Suedi'],['+355','Shqipëri'],['+383','Kosovë'],['+358','Finla
 const NAV=[['home','Start','🏠'],['wal','Kuleta','👛'],['menu','Menu','🍩'],['me','Profili','']];
 const IC={home:'<svg viewBox="0 0 24 24"><path class="ih" d="M3.5 11 12 3.5 20.5 11V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg>',wal:'<svg viewBox="0 0 24 24"><path d="M6 6h11a2 2 0 0 1 2 2"/><rect x="3" y="6" width="18" height="14" rx="3"/><rect x="14" y="11" width="7" height="4" rx="2"/><circle cx="16.6" cy="13" r=".6"/></svg>',menu:'<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',me:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>'};NAV.forEach(n=>n[2]=IC[n[0]]);
 const STAFF_APP=/^\/admin(\/|$)/.test(location.pathname)||location.hash==='#admin';
+// the customer app's look: "web" (like wonderchurros.com) or "old". ?skin=web / ?skin=old chooses it and the phone remembers.
+const SKIN=(()=>{const q=new URLSearchParams(location.search).get('skin');if(q==='web'||q==='old'){try{localStorage.setItem('wc_skin',q)}catch(_){}return q}try{return localStorage.getItem('wc_skin')||'old'}catch(_){return 'old'}})();
+if(!STAFF_APP&&SKIN==='web')document.body.classList.add('skin-web');
 // ---- connection with the server (/api/rpc) ----
 const ERR={PIN:'PIN-i nuk është i saktë.',LOCKED:'Shumë përpjekje të gabuara. Provo përsëri pas 15 minutash.',NOTFOUND:'Nuk u gjet.',EMAIL:'Shkruaj një email të vlefshëm.',NAME:'Shkruaj emrin dhe mbiemrin.',EXISTS:'Ky email është i regjistruar tashmë.',NAMEEXISTS:'Ky emër ekziston tashmë.',NOSHIFT:'Arka është e mbyllur. Hape arkën për të shitur.',SHIFTOTHER:'Arka është e hapur nga një staf tjetër.',SHIFTOPEN:'Arka është hapur tashmë nga dikush tjetër. Rifresko.',ZREPORT:'Printo Z-raportin nga arka fiskale dhe raportin ditor para mbylljes së ditës.',SAUCES:'Zgjidh dip-et për çdo produkt.',SESSION:'Seanca skadoi. Hyr përsëri.',FORBIDDEN:'Nuk ke qasje.',INPUT:'Të dhëna të pavlefshme.',UNDO:'Kjo blerje nuk mund të anulohet më.',USED:'Ky kod është shfrytëzuar tashmë.',EXPIRED:'Oferta ka skaduar.',PHONE:'Shkruaj një numër të vlefshëm, p.sh. +383 44 123 456.',DATE:'Data nuk është e vlefshme.',OLDPIN:'PIN-i aktual nuk është i saktë.',PCT:'Shkruaj përqindjen (1–100).',AMOUNT:'Shkruaj shumën në € (deri 500).',TARGETS:'Zgjidh të paktën një klient.',DONE:'Admini është krijuar tashmë.',CODE:'Ky kod nuk është i vlefshëm.',EMPTY:'Shporta është bosh.',PAY:'Zgjidh mënyrën e pagesës.',CASH:'Paratë e marra janë më pak se totali.',OTHERCUST:'Kodet duhet të jenë të të njëjtit klient.',NOTFOUND:'Klienti nuk u gjet.',SETUPCODE:'Kodi i konfigurimit nuk është i saktë.',NET:'S\'ka lidhje me serverin. Kontrollo internetin.',NODB:'Baza e të dhënave nuk është lidhur ende.',SERVER:'Gabim në server. Provo përsëri.',REASON:'Shkruaj arsyen (të paktën 3 shkronja).',PROMOTIME:'Kjo ofertë s\'vlen në këtë orë/ditë.',PROMOMIN:'Porosia nuk arrin shumën minimale të ofertës.',PROMOPROD:'Kjo ofertë vlen vetëm për produkte që s\'janë në faturë.',OFFERPROD:'Shto në faturë produktin e ofertës.',HOURS:'Orari i ofertës nuk është i saktë.',OLDCODE:'Kod i vjetër. Klienti rifreskon aplikacionin dhe tregon kodin e ri.',CLAIMED:'Ky kod është skanuar tashmë në një arkë tjetër. Mund të jetë screenshot.',LEXPIRED:'Kodi ka skaduar. Klienti tregon kodin e ri në telefon.',OCODE:'Ky kod pronari nuk vlen.',OUSED:'Ky kod pronari është përdorur. Pronari hap kodin e ri në telefon.',OEXPIRED:'Kodi i pronarit ka skaduar. Pronari hap kodin e ri në telefon.'};
 const errText=e=>ERR[e&&e.message]||(e&&e.message&&e.message!=='SERVER'&&/^[A-Z]+$/.test(e.message)?'Ndodhi një gabim ('+e.message+'). Rifresko faqen dhe provo sërish.':ERR.SERVER);
@@ -643,7 +686,7 @@ function vMe(){const u=U(),ini=((u.name||'')[0]||'')+((u.surname||'')[0]||''),ro
 function render(){const u=U();document.body.classList.toggle('guest',!u&&!db.role);document.body.classList.toggle('staffmode',!!db.role);
  if(STAFF_APP){if(db.role){renderStaff();return}au.step='staff';renderAuth();return}
  if(!u){renderAuth();return}
- $('hdr').innerHTML=`<img src="${LOGO}" alt="Wonder Churros"><div class="hb"><button class="bellb" data-a="notes" aria-label="Njoftimet${u.unread?' ('+u.unread+' të reja)':''}"><span>🔔</span>Njoftime${+u.unread?`<i class="nbadge">${u.unread>9?'9+':u.unread}</i>`:''}</button></div>`;
+ $('hdr').innerHTML=`<img src="${SKIN==='web'?LOGO2:LOGO}" alt="Wonder Churros"><div class="hb"><button class="bellb" data-a="notes" aria-label="Njoftimet${u.unread?' ('+u.unread+' të reja)':''}"><span>🔔</span>Njoftime${+u.unread?`<i class="nbadge">${u.unread>9?'9+':u.unread}</i>`:''}</button></div>`;
  $('nav').innerHTML=NAV.map(([k,l,e])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}"><span>${e}</span>${l}</button>`).join('');
  $('main').innerHTML=({home:vHome,wal:vWal,menu:vMenu,me:vMe})[tab]()}
 

@@ -240,6 +240,32 @@ create table if not exists churros.live_codes(
   claimed_at timestamptz, claimed_by uuid references churros.staff on delete set null,
   used_at timestamptz, sale_id bigint references churros.sales on delete set null);
 create index if not exists live_codes_cust on churros.live_codes(customer_id, kind, ref_id);
+-- v25: marketing. Promotions can be limited to products, a minimum order and days/hours (happy hour);
+-- the welcome offer, welcome gift and birthday gift are settings (churros.meta 'mkt'); offers may be € or % off one product.
+alter table churros.promos add column if not exists products int[];
+alter table churros.promos add column if not exists min_total numeric(8,2);
+alter table churros.promos add column if not exists days int[];
+alter table churros.promos add column if not exists from_hour int;
+alter table churros.promos add column if not exists to_hour int;
+alter table churros.offers add column if not exists pct int;
+alter table churros.offers add column if not exists valid_until timestamptz;
+alter table churros.offers add column if not exists secs int not null default 60;
+create or replace function churros.promo_now(p_days int[], p_hf int, p_ht int) returns boolean language sql stable as $$
+  select (p_days is null or extract(isodow from now() at time zone 'Europe/Belgrade')::int = any(p_days))
+     and (p_hf is null or p_ht is null or (extract(hour from now() at time zone 'Europe/Belgrade')::int >= p_hf and extract(hour from now() at time zone 'Europe/Belgrade')::int < p_ht)) $$;
+create or replace function churros.otitle(p_off numeric, p_pct int, p_name text) returns text language sql immutable as $$
+  select case when p_pct is not null then '−' || p_pct || '% për ' || p_name else to_char(p_off,'FM990.00') || ' € zbritje për ' || p_name end $$;
+create or replace function churros.mkt() returns jsonb language sql stable as $$
+  select '{"welcomeGift":{"on":true,"product":1},"welcomeOffer":{"on":true,"product":2,"kind":"eur","value":1,"days":30,"secs":60},"bdayGift":{"on":true,"product":4}}'::jsonb
+         || coalesce((select v::jsonb from churros.meta where k = 'mkt'), '{}'::jsonb) $$;
+-- conditions of a promotion in words, for the customer and the till
+create or replace function churros.pcond(p_products int[], p_min numeric, p_days int[], p_hf int, p_ht int) returns text language sql stable as $$
+  select nullif(concat_ws(' · ',
+    case when p_products is not null then 'Vetëm për: ' || (select string_agg(name, ', ' order by name) from churros.products where id = any(p_products)) end,
+    case when p_min is not null then 'Porosi min. ' || to_char(p_min,'FM990.00') || ' €' end,
+    case when p_days is not null then (select string_agg((array['E hënë','E martë','E mërkurë','E enjte','E premte','E shtunë','E diel'])[d], ', ' order by d) from unnest(p_days) d) end,
+    case when p_hf is not null and p_ht is not null then lpad(p_hf::text,2,'0') || ':00–' || lpad(p_ht::text,2,'0') || ':00' end), '') $$;
+
 -- v22: a permanent discount for a customer, per product, set by an owner or manager. The till applies it by itself.
 create table if not exists churros.cust_discounts(
   customer_id uuid not null references churros.customers on delete cascade,
@@ -259,7 +285,7 @@ create table if not exists churros.push_subs(
 create index if not exists push_subs_cust on churros.push_subs(customer_id);
 create or replace function churros.notes_rows(p_id uuid) returns table(k text, at timestamptz, title text, body text) language sql stable as $$
   select 'promo', p.created_at, churros.ptitle(p.kind, p.pct, p.amount, p.title),
-         coalesce(nullif(p.descr,''), case when p.until_date is not null then 'Vlen deri më ' || to_char(p.until_date,'DD.MM.YYYY') || '. ' else '' end || 'Hape te Kuleta dhe tregoje në arkë.')
+         coalesce(nullif(p.descr,'') || coalesce(' · ' || churros.pcond(p.products,p.min_total,p.days,p.from_hour,p.to_hour), ''), churros.pcond(p.products,p.min_total,p.days,p.from_hour,p.to_hour) || '. ', '') || case when p.descr is not null and p.descr <> '' then '' else case when p.until_date is not null then 'Vlen deri më ' || to_char(p.until_date,'DD.MM.YYYY') || '. ' else '' end || 'Hape te Kuleta dhe tregoje në arkë.' end
     from churros.promos p
    where p.active and p.created_at > now() - interval '90 days' and (p.until_date is null or p.until_date >= churros.today())
      and (p.audience = 'all' or exists (select 1 from churros.promo_targets t where t.promo_id = p.id and t.customer_id = p_id))
@@ -267,8 +293,8 @@ create or replace function churros.notes_rows(p_id uuid) returns table(k text, a
   select 'gift', v.created_at, v.name, 'Dhuratë në kuletën tënde. Hape te Kuleta dhe tregoje në arkë.'
     from churros.vouchers v where v.customer_id = p_id and v.created_at > now() - interval '90 days'
   union all
-  select 'offer', o.created_at, '1 € zbritje për ' || pr.name, 'Aktivizoje te Kuleta kur je në arkë.'
-    from churros.offers o join churros.products pr on pr.id = o.product_id where o.customer_id = p_id and o.used_at is null
+  select 'offer', o.created_at, churros.otitle(o.off, o.pct, pr.name), 'Aktivizoje te Kuleta kur je në arkë' || case when o.valid_until is not null then ', deri më ' || to_char(o.valid_until at time zone 'Europe/Belgrade','DD.MM.YYYY') else '' end || '.'
+    from churros.offers o join churros.products pr on pr.id = o.product_id where o.customer_id = p_id and o.used_at is null and (o.valid_until is null or o.valid_until > now())
   union all
   select 'disc', max(d.set_at), 'Zbritje e përhershme për ty', string_agg('−' || d.pct || '% ' || pr.name, ', ' order by pr.name) || '. Aplikohet vetë në arkë kur tregon QR-në.'
     from churros.cust_discounts d join churros.products pr on pr.id = d.product_id where d.customer_id = p_id group by d.customer_id $$;
@@ -283,17 +309,21 @@ create or replace function churros.card(p_id uuid) returns json language sql sta
     'points', coalesce((select sum(pts) from churros.points where customer_id = c.id), 0),
     'vouchers', coalesce((select json_agg(json_build_object('id',id,'n',name,'v',value,'kind',kind,'code',code) order by id)
                  from churros.vouchers where customer_id = c.id and used_at is null), '[]'::json),
-    'offers', coalesce((select json_agg(json_build_object('id',o.id,'item',o.product_id,'off',o.off,'code',o.code,
+    'offers', coalesce((select json_agg(json_build_object('id',o.id,'item',o.product_id,'off',o.off,'pct',o.pct,'secs',o.secs,'code',o.code,
+                 'title', churros.otitle(o.off, o.pct, pr.name),
+                 'valid', case when o.valid_until is null then null else (extract(epoch from o.valid_until)*1000)::bigint end,
                  'exp', case when o.expires_at is null then null else (extract(epoch from o.expires_at)*1000)::bigint end,
                  'expired', o.expires_at is not null and o.expires_at <= now()) order by o.id)
-               from churros.offers o where o.customer_id = c.id and o.used_at is null), '[]'::json),
+               from churros.offers o join churros.products pr on pr.id = o.product_id
+              where o.customer_id = c.id and o.used_at is null and (o.expires_at is not null or o.valid_until is null or o.valid_until > now())), '[]'::json),
     'orders', coalesce((select json_agg(x) from (
                  select json_build_object('id',r.id,'n',p.name,'q',r.qty,'total',r.total,'pts',r.pts,
                    'd',to_char(r.created_at at time zone 'Europe/Belgrade','DD.MM.YYYY HH24:MI')) x
                  from churros.orders r join churros.products p on p.id = r.product_id
                  where r.customer_id = c.id and r.undone_at is null order by r.created_at desc limit 10) q), '[]'::json),
     'promos', coalesce((select json_agg(json_build_object('id',p.id,'type',p.kind,'pct',p.pct,'amount',p.amount,'title',p.title,'desc',p.descr,
-                 'from',p.from_date,'until',p.until_date,'personal',p.audience='some','code',u.code,'useId',u.id) order by p.id desc)
+                 'from',p.from_date,'until',p.until_date,'personal',p.audience='some','code',u.code,'useId',u.id,
+                 'products',p.products,'min',p.min_total,'cond',churros.pcond(p.products,p.min_total,p.days,p.from_hour,p.to_hour),'now',churros.promo_now(p.days,p.from_hour,p.to_hour)) order by p.id desc)
                from churros.promos p left join churros.promo_uses u on u.promo_id = p.id and u.customer_id = c.id
                where p.active and (p.from_date is null or p.from_date <= churros.today())
                  and (p.until_date is null or p.until_date >= churros.today()) and u.used_at is null
@@ -302,7 +332,7 @@ create or replace function churros.card(p_id uuid) returns json language sql sta
                  select v.name n, 'gift' k, v.used_at t from churros.vouchers v where v.customer_id = c.id and v.used_at is not null
                  union all select churros.ptitle(p.kind,p.pct,p.amount,p.title), 'promo', pu.used_at
                    from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.customer_id = c.id and pu.used_at is not null
-                 union all select '1 € zbritje për '||pr.name, 'offer', o.used_at
+                 union all select churros.otitle(o.off, o.pct, pr.name), 'offer', o.used_at
                    from churros.offers o join churros.products pr on pr.id = o.product_id where o.customer_id = c.id and o.used_at is not null
                  order by 3 desc limit 10) x), '[]'::json),
     'now', (extract(epoch from now())*1000)::bigint)
@@ -369,7 +399,7 @@ $$ select json_build_object('exists', exists(select 1 from churros.customers whe
 
 create or replace function public.wc_register(p_email text, p_name text, p_surname text, p_pin text) returns json
 language plpgsql as $$
-declare e text := lower(trim(p_email)); cid uuid; m text;
+declare e text := lower(trim(p_email)); cid uuid; m text; cfg jsonb;
 begin
   if e !~ '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$' or length(e) > 120 then raise exception 'EMAIL' using errcode='P0001'; end if;
   if coalesce(trim(p_name),'') = '' or coalesce(trim(p_surname),'') = '' or length(p_name) > 60 or length(p_surname) > 60 then
@@ -382,8 +412,19 @@ begin
   end loop;
   insert into churros.customers(mid,email,name,surname,pin_hash)
   values (m, e, initcap(trim(p_name)), initcap(trim(p_surname)), crypt(p_pin, gen_salt('bf'))) returning id into cid;
-  insert into churros.vouchers(customer_id,name,value,kind) values (cid,'Churros Standard falas (dhuratë mirëseardhjeje)',2.5,'welcome');
-  insert into churros.offers(customer_id,product_id,off) values (cid,2,1);
+  cfg := churros.mkt();
+  if coalesce((cfg->'welcomeGift'->>'on')::boolean, false) then
+    insert into churros.vouchers(customer_id,name,value,kind)
+      select cid, name || ' falas (dhuratë mirëseardhjeje)', price, 'welcome' from churros.products where id = (cfg->'welcomeGift'->>'product')::int and price is not null;
+  end if;
+  if coalesce((cfg->'welcomeOffer'->>'on')::boolean, false) and exists (select 1 from churros.products where id = (cfg->'welcomeOffer'->>'product')::int and price is not null) then
+    insert into churros.offers(customer_id, product_id, off, pct, valid_until, secs)
+    values (cid, (cfg->'welcomeOffer'->>'product')::int,
+            case when cfg->'welcomeOffer'->>'kind' = 'pct' then 0 else (cfg->'welcomeOffer'->>'value')::numeric end,
+            case when cfg->'welcomeOffer'->>'kind' = 'pct' then (cfg->'welcomeOffer'->>'value')::numeric::int end,
+            case when coalesce((cfg->'welcomeOffer'->>'days')::int, 0) > 0 then now() + make_interval(days => (cfg->'welcomeOffer'->>'days')::int) end,
+            coalesce((cfg->'welcomeOffer'->>'secs')::int, 60));
+  end if;
   return json_build_object('token', churros.new_token(cid,null,interval '180 days'), 'card', churros.card(cid));
 end $$;
 
@@ -431,15 +472,18 @@ begin
   update churros.customers set bday_year = y
    where id = cid and bday is not null and coalesce(bday_year,0) <> y
      and extract(month from bday) = extract(month from churros.today());
-  if found then insert into churros.vouchers(customer_id,name,value,kind) values (cid,'Mini Churros Cup falas (ditëlindje)',2.5,'bday'); end if;
+  if found and coalesce((churros.mkt()->'bdayGift'->>'on')::boolean, false) then
+    insert into churros.vouchers(customer_id,name,value,kind)
+      select cid, name || ' falas (ditëlindje)', price, 'bday' from churros.products where id = (churros.mkt()->'bdayGift'->>'product')::int and price is not null;
+  end if;
   return churros.card(cid);
 end $$;
 
 create or replace function public.wc_activate_offer(p_token text, p_offer bigint) returns json language plpgsql as $$
 declare cid uuid := churros.cust(p_token);
 begin
-  update churros.offers set expires_at = now() + interval '60 seconds'
-   where id = p_offer and customer_id = cid and expires_at is null and used_at is null;
+  update churros.offers set expires_at = now() + make_interval(secs => greatest(15, least(secs, 3600)))
+   where id = p_offer and customer_id = cid and expires_at is null and used_at is null and (valid_until is null or valid_until > now());
   return churros.card(cid);
 end $$;
 
@@ -475,7 +519,7 @@ begin
     if was is not null then raise exception 'USED' using errcode='P0001'; end if;
     update churros.promo_uses set used_at = now(), used_by = s.id where id = i;
   else
-    select o.customer_id, '1 € zbritje për '||pr.name, o.used_at, o.expires_at into cid, title, was, expd
+    select o.customer_id, churros.otitle(o.off, o.pct, pr.name), o.used_at, o.expires_at into cid, title, was, expd
       from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i for update of o;
     if cid is null then raise exception 'CODE' using errcode='P0001'; end if;
     if was is not null then raise exception 'USED' using errcode='P0001'; end if;
@@ -683,14 +727,17 @@ begin
   end if;
   k := lc.kind; i := lc.ref_id;
   if k = 'V' then
-    select v.customer_id cid, v.name title, v.used_at used, 'gift'::text typ, v.value val, null::int pct, null::timestamptz exp into r
+    select v.customer_id cid, v.name title, v.used_at used, 'gift'::text typ, v.value val, null::int pct, null::timestamptz exp,
+           null::int[] prods, null::numeric mint, null::text cond, true nowok, null::int item into r
       from churros.vouchers v where v.id = i;
   elsif k = 'P' then
     select pu.customer_id cid, churros.ptitle(p.kind,p.pct,p.amount,p.title) title, pu.used_at used, p.kind typ,
-           case when p.kind='eur' then p.amount else 0 end val, p.pct pct, null::timestamptz exp into r
+           case when p.kind='eur' then p.amount else 0 end val, p.pct pct, null::timestamptz exp,
+           p.products prods, p.min_total mint, churros.pcond(p.products,p.min_total,p.days,p.from_hour,p.to_hour) cond, churros.promo_now(p.days,p.from_hour,p.to_hour) nowok, null::int item into r
       from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i;
   else
-    select o.customer_id cid, '1 € zbritje për '||pr.name title, o.used_at used, 'eur'::text typ, o.off val, null::int pct, o.expires_at exp into r
+    select o.customer_id cid, churros.otitle(o.off, o.pct, pr.name) title, o.used_at used, 'offer'::text typ, o.off val, o.pct pct, o.expires_at exp,
+           null::int[] prods, null::numeric mint, null::text cond, true nowok, o.product_id item into r
       from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i;
   end if;
   if r.cid is null or r.cid <> lc.customer_id then raise exception 'CODE' using errcode='P0001'; end if;
@@ -698,6 +745,8 @@ begin
   if k = 'O' and (r.exp is null or r.exp <= now() - interval '5 minutes') then raise exception 'EXPIRED' using errcode='P0001'; end if;
   return json_build_object('code', trim(p_code), 'kind', k, 'id', i, 'title', r.title, 'type', r.typ,
     'value', r.val, 'pct', r.pct, 'exp', case when r.exp is null then null else (extract(epoch from r.exp)*1000)::bigint end,
+    'products', case when k = 'P' then r.prods end, 'min', case when k = 'P' then r.mint end, 'cond', case when k = 'P' then r.cond end,
+    'now', case when k = 'P' then r.nowok else true end, 'item', case when k = 'O' then r.item end,
     'card', churros.card(r.cid));
 end $$;
 
@@ -707,7 +756,7 @@ drop function if exists public.wc_sale_create(text, uuid, json, json, text, nume
 create or replace function public.wc_sale_create(p_token text, p_customer uuid, p_items json, p_codes json, p_pay text, p_cash numeric, p_live text) returns json
 language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token); sh churros.shifts; ono int; sid bigint; sub numeric := 0; disc numeric := 0; tot numeric; cust uuid := p_customer;
-  it record; cd record; m text[]; k text; i bigint; c text; r record; amt numeric; n int := 0; lc churros.live_codes; verified boolean := false;
+  it record; cd record; m text[]; k text; i bigint; c text; r record; amt numeric; bas numeric; n int := 0; lc churros.live_codes; verified boolean := false;
 begin
   if p_pay not in ('cash','card','wolt','kitchen') and not (p_pay = 'owner' and coalesce(current_setting('wc.owner_ok', true), '') = '1') then raise exception 'PAY' using errcode='P0001'; end if;
   if p_pay = 'owner' and (p_customer is not null or json_array_length(coalesce(p_codes,'[]'::json)) > 0) then raise exception 'INPUT' using errcode='P0001'; end if;
@@ -744,20 +793,29 @@ begin
       amt := case when coalesce(r.val,0) > 0 then r.val else coalesce(cd.camt,0) end;
       update churros.vouchers set used_at = now(), used_by = s.id where id = i;
     elsif k = 'P' then
-      select pu.customer_id cid, churros.ptitle(p.kind,p.pct,p.amount,p.title) title, pu.used_at used, p.kind typ, p.pct pct, p.amount pamt into r
+      select pu.customer_id cid, churros.ptitle(p.kind,p.pct,p.amount,p.title) title, pu.used_at used, p.kind typ, p.pct pct, p.amount pamt,
+             p.products prods, p.min_total mint, p.days pdays, p.from_hour hf, p.to_hour ht into r
         from churros.promo_uses pu join churros.promos p on p.id = pu.promo_id where pu.id = i for update of pu;
       if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
       if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
-      amt := case r.typ when 'pct' then round(sub * r.pct / 100.0, 2) when 'eur' then r.pamt else coalesce(cd.camt,0) end;
+      -- the promotion's conditions: days/hours, minimum order, products
+      if not churros.promo_now(r.pdays, r.hf, r.ht) then raise exception 'PROMOTIME' using errcode='P0001'; end if;
+      if r.mint is not null and sub < r.mint then raise exception 'PROMOMIN' using errcode='P0001'; end if;
+      bas := case when r.prods is null then sub else (select coalesce(sum(line_total),0) from churros.sale_items where sale_id = sid and product_id = any(r.prods)) end;
+      if r.prods is not null and bas = 0 then raise exception 'PROMOPROD' using errcode='P0001'; end if;
+      amt := case r.typ when 'pct' then round(bas * r.pct / 100.0, 2) when 'eur' then least(r.pamt, bas) else coalesce(cd.camt,0) end;
       update churros.promo_uses set used_at = now(), used_by = s.id where id = i;
     else
-      select o.customer_id cid, '1 € zbritje për '||pr.name title, o.used_at used, o.off val, o.expires_at exp into r
+      select o.customer_id cid, churros.otitle(o.off, o.pct, pr.name) title, o.used_at used, o.off val, o.pct pct, o.product_id item, o.expires_at exp into r
         from churros.offers o join churros.products pr on pr.id = o.product_id where o.id = i for update of o;
       if r.cid is null then raise exception 'CODE' using errcode='P0001'; end if;
       if r.used is not null then raise exception 'USED' using errcode='P0001'; end if;
       -- the offer's 60 seconds count until the till scanned it; the sale may follow a few minutes later
       if r.exp is null or lc.claimed_at > r.exp or now() > lc.claimed_at + interval '5 minutes' then raise exception 'EXPIRED' using errcode='P0001'; end if;
-      amt := r.val;
+      -- the offer is for one piece of its product, which must be in the bill
+      bas := (select max(price) from churros.sale_items where sale_id = sid and product_id = r.item);
+      if bas is null then raise exception 'OFFERPROD' using errcode='P0001'; end if;
+      amt := case when r.pct is not null then round(bas * r.pct / 100.0, 2) else least(r.val, bas) end;
       update churros.offers set used_at = now(), used_by = s.id where id = i;
     end if;
     if r.cid <> lc.customer_id then raise exception 'CODE' using errcode='P0001'; end if;
@@ -962,7 +1020,7 @@ begin
         select v.name n, st.name by, v.used_at t from churros.vouchers v left join churros.staff st on st.id=v.used_by where v.customer_id=p_id and v.used_at is not null
         union all select churros.ptitle(p.kind,p.pct,p.amount,p.title), st.name, pu.used_at
           from churros.promo_uses pu join churros.promos p on p.id=pu.promo_id left join churros.staff st on st.id=pu.used_by where pu.customer_id=p_id and pu.used_at is not null
-        union all select '1 € zbritje për '||pr.name, st.name, o.used_at
+        union all select churros.otitle(o.off, o.pct, pr.name), st.name, o.used_at
           from churros.offers o join churros.products pr on pr.id=o.product_id left join churros.staff st on st.id=o.used_by where o.customer_id=p_id and o.used_at is not null) x), '[]'::json),
     'giftsUsed', (select count(*) from churros.vouchers where customer_id=p_id and used_at is not null)
                + (select count(*) from churros.promo_uses where customer_id=p_id and used_at is not null)
@@ -990,19 +1048,27 @@ create or replace function public.wc_promos(p_token text) returns json language 
 declare s churros.staff := churros.staff_of(p_token, true);
 begin
   return coalesce((select json_agg(json_build_object('id',p.id,'type',p.kind,'pct',p.pct,'amount',p.amount,'title',p.title,'desc',p.descr,'from',p.from_date,'until',p.until_date,
-      'audience',p.audience,
+      'audience',p.audience, 'cond', churros.pcond(p.products,p.min_total,p.days,p.from_hour,p.to_hour), 'nowok', churros.promo_now(p.days,p.from_hour,p.to_hour),
       'targets',(select count(*) from churros.promo_targets t where t.promo_id=p.id),
       'names',(select string_agg(x.n, ', ') from (select c.name||' '||left(c.surname,1)||'.' n from churros.promo_targets t join churros.customers c on c.id=t.customer_id
                where t.promo_id=p.id order by c.name limit 4) x),
+      -- how it did: who could use it, who opened it, who used it, the discount given and the sales it brought
+      'reach', case when p.audience = 'all' then (select count(*) from churros.customers) else (select count(*) from churros.promo_targets t where t.promo_id=p.id) end,
+      'opened',(select count(*) from churros.promo_uses u where u.promo_id=p.id),
       'uses',(select count(*) from churros.promo_uses u where u.promo_id=p.id and u.used_at is not null),
+      'disc',(select coalesce(sum(d.amount),0) from churros.sale_discounts d join churros.sales sl on sl.id = d.sale_id and sl.voided_at is null
+               where d.kind = 'P' and d.ref_id in (select u.id from churros.promo_uses u where u.promo_id = p.id)),
+      'rev',(select coalesce(sum(sl.total),0) from churros.sales sl where sl.voided_at is null and exists (select 1 from churros.sale_discounts d where d.sale_id = sl.id and d.kind = 'P'
+               and d.ref_id in (select u.id from churros.promo_uses u where u.promo_id = p.id))),
       'live', p.active and (p.from_date is null or p.from_date <= churros.today()) and (p.until_date is null or p.until_date >= churros.today())) order by p.id desc)
     from churros.promos p where p.active), '[]'::json);
 end $$;
 
 drop function if exists public.wc_promo_add(text,text,int,text,text,date,date);
 -- p_customers: null = all customers; otherwise only the listed customers see it.
+drop function if exists public.wc_promo_add(text, text, int, numeric, text, text, date, date, uuid[]);
 create or replace function public.wc_promo_add(p_token text, p_kind text, p_pct int, p_amount numeric, p_title text, p_desc text,
-  p_from date, p_until date, p_customers uuid[]) returns json language plpgsql as $$
+  p_from date, p_until date, p_customers uuid[], p_products int[], p_min numeric, p_days int[], p_hfrom int, p_hto int) returns json language plpgsql as $$
 declare s churros.staff := churros.staff_of(p_token, true); pid bigint;
 begin
   if p_kind not in ('pct','gift','eur') then raise exception 'INPUT' using errcode='P0001'; end if;
@@ -1011,9 +1077,15 @@ begin
   if coalesce(trim(p_title),'') = '' or length(p_title) > 80 or length(coalesce(p_desc,'')) > 200 then raise exception 'NAME' using errcode='P0001'; end if;
   if p_from is not null and p_until is not null and p_until < p_from then raise exception 'DATE' using errcode='P0001'; end if;
   if p_customers is not null and (cardinality(p_customers) = 0 or cardinality(p_customers) > 5000) then raise exception 'TARGETS' using errcode='P0001'; end if;
-  insert into churros.promos(kind,pct,amount,title,descr,from_date,until_date,audience)
+  if p_products is not null and (cardinality(p_products) = 0 or cardinality(p_products) > 100
+     or exists (select 1 from unnest(p_products) x where not exists (select 1 from churros.products where id = x and price is not null))) then raise exception 'INPUT' using errcode='P0001'; end if;
+  if p_min is not null and (p_min <= 0 or p_min > 500) then raise exception 'AMOUNT' using errcode='P0001'; end if;
+  if p_days is not null and (cardinality(p_days) = 0 or exists (select 1 from unnest(p_days) d where d < 1 or d > 7)) then raise exception 'INPUT' using errcode='P0001'; end if;
+  if (p_hfrom is null) <> (p_hto is null) or (p_hfrom is not null and (p_hfrom < 0 or p_hto > 24 or p_hfrom >= p_hto)) then raise exception 'HOURS' using errcode='P0001'; end if;
+  insert into churros.promos(kind,pct,amount,title,descr,from_date,until_date,audience,products,min_total,days,from_hour,to_hour)
   values (p_kind, case when p_kind='pct' then p_pct end, case when p_kind='eur' then round(p_amount,2) end,
-          trim(p_title), nullif(trim(coalesce(p_desc,'')),''), p_from, p_until, case when p_customers is null then 'all' else 'some' end)
+          trim(p_title), nullif(trim(coalesce(p_desc,'')),''), p_from, p_until, case when p_customers is null then 'all' else 'some' end,
+          (select array_agg(distinct x order by x) from unnest(p_products) x), round(p_min,2), (select array_agg(distinct d order by d) from unnest(p_days) d), p_hfrom, p_hto)
   returning id into pid;
   if p_customers is not null then
     insert into churros.promo_targets(promo_id, customer_id)
@@ -1492,4 +1564,136 @@ create or replace function public.wc_push_unsub(p_token text, p_endpoint text) r
 declare cid uuid := churros.cust(p_token);
 begin delete from churros.push_subs where endpoint = p_endpoint and customer_id = cid; return json_build_object('ok', true); end $$;
 
-insert into churros.meta(k,v) values ('version','24') on conflict (k) do update set v = excluded.v;
+-- Owner / manager: the welcome offer, welcome gift and birthday gift, and how they did (last 30 days).
+create or replace function public.wc_mkt_get(p_token text) returns json language plpgsql stable as $$
+declare s churros.staff := churros.staff_of(p_token, true);
+begin
+  return json_build_object('cfg', churros.mkt(),
+    'stats', json_build_object(
+      'newCustomers', (select count(*) from churros.customers where created_at > now() - interval '30 days'),
+      'offerUsed', (select count(*) from churros.offers where used_at > now() - interval '30 days'),
+      'offerOpen', (select count(*) from churros.offers where used_at is null and (valid_until is null or valid_until > now())),
+      'giftUsed', (select count(*) from churros.vouchers where kind = 'welcome' and used_at > now() - interval '30 days'),
+      'bdayUsed', (select count(*) from churros.vouchers where kind = 'bday' and used_at > now() - interval '30 days')));
+end $$;
+create or replace function public.wc_mkt_set(p_token text, p_cfg json) returns json language plpgsql as $$
+declare s churros.staff := churros.staff_of(p_token, true); c jsonb := p_cfg::jsonb; o jsonb; g jsonb; b jsonb;
+begin
+  o := c->'welcomeOffer'; g := c->'welcomeGift'; b := c->'bdayGift';
+  if o is null or g is null or b is null then raise exception 'INPUT' using errcode='P0001'; end if;
+  if jsonb_typeof(o->'on') <> 'boolean' or jsonb_typeof(g->'on') <> 'boolean' or jsonb_typeof(b->'on') <> 'boolean' then raise exception 'INPUT' using errcode='P0001'; end if;
+  if not exists (select 1 from churros.products where id = (o->>'product')::int and price is not null)
+     or not exists (select 1 from churros.products where id = (g->>'product')::int and price is not null)
+     or not exists (select 1 from churros.products where id = (b->>'product')::int and price is not null) then raise exception 'INPUT' using errcode='P0001'; end if;
+  if o->>'kind' not in ('eur','pct') then raise exception 'INPUT' using errcode='P0001'; end if;
+  if o->>'kind' = 'pct' and ((o->>'value')::numeric <> round((o->>'value')::numeric) or (o->>'value')::int not between 1 and 100) then raise exception 'PCT' using errcode='P0001'; end if;
+  if o->>'kind' = 'eur' and ((o->>'value')::numeric <= 0 or (o->>'value')::numeric > 50) then raise exception 'AMOUNT' using errcode='P0001'; end if;
+  if (o->>'days')::int not between 0 and 365 or (o->>'secs')::int not between 15 and 600 then raise exception 'INPUT' using errcode='P0001'; end if;
+  insert into churros.meta(k, v) values ('mkt', jsonb_build_object(
+      'welcomeGift', jsonb_build_object('on', (g->>'on')::boolean, 'product', (g->>'product')::int),
+      'welcomeOffer', jsonb_build_object('on', (o->>'on')::boolean, 'product', (o->>'product')::int, 'kind', o->>'kind', 'value', case when o->>'kind' = 'pct' then to_jsonb((o->>'value')::numeric::int) else to_jsonb(round((o->>'value')::numeric, 2)) end, 'days', (o->>'days')::int, 'secs', (o->>'secs')::int),
+      'bdayGift', jsonb_build_object('on', (b->>'on')::boolean, 'product', (b->>'product')::int))::text)
+    on conflict (k) do update set v = excluded.v;
+  return public.wc_mkt_get(p_token);
+end $$;
+
+-- Owner / manager: this week's advice from the shop's own numbers (last 28 days), each with an offer ready to send.
+create or replace function public.wc_advice(p_token text) returns json language plpgsql stable as $$
+declare s churros.staff := churros.staff_of(p_token, true); out jsonb := '[]'::jsonb; d0 date := churros.today();
+  n int; tot numeric; h record; best record; slow record; x record; ids uuid[]; avgh numeric; coffee int[] := array[27,28,29,30,31];
+  cshare numeric; topn text; topp numeric; wk numeric; we numeric;
+begin
+  select count(*), coalesce(sum(total),0) into n, tot from churros.tickets where created_at > now() - interval '28 days';
+  -- 1) the quietest hours: a happy hour on drinks
+  select avg(v) into avgh from (select extract(hour from created_at at time zone 'Europe/Belgrade') hh, sum(total) v from churros.tickets
+     where created_at > now() - interval '28 days' group by 1) z;
+  -- only hours when the shop sells (open hours), two in a row
+  select hh, v into slow from (select hh, v, v + case when lead(hh) over (order by hh) = hh + 1 then lead(v) over (order by hh) else 1e9 end v2 from
+     (select extract(hour from created_at at time zone 'Europe/Belgrade')::int hh, sum(total) v from churros.tickets
+       where created_at > now() - interval '28 days' group by 1) a) b order by v2, hh limit 1;
+  if n >= 10 and slow.hh is not null and coalesce(avgh,0) > 0 and slow.v < avgh * 0.8
+     and (select count(distinct extract(hour from created_at at time zone 'Europe/Belgrade')) from churros.tickets where created_at > now() - interval '28 days') >= 4 then
+    out := out || jsonb_build_object('id','happy','icon','⏰','title','Happy hour në orët më të qeta',
+      'why', 'Ora ' || lpad(slow.hh::text,2,'0') || ':00–' || lpad((slow.hh+2)::text,2,'0') || ':00 sjell më pak shitje (' || to_char(slow.v,'FM9990.00') || ' € në 4 javë, mesatarja për orë ' || to_char(avgh,'FM9990.00') || ' €).',
+      'action', '−20% në kafe dhe pije të nxehta, e hënë–e premte, ' || lpad(slow.hh::text,2,'0') || ':00–' || lpad((slow.hh+2)::text,2,'0') || ':00, për të gjithë.',
+      'draft', jsonb_build_object('kind','pct','pct',20,'title','Happy hour: −20% kafe','desc','Çdo ditë pune ' || lpad(slow.hh::text,2,'0') || ':00–' || lpad((slow.hh+2)::text,2,'0') || ':00',
+        'products', to_jsonb(coffee), 'days', '[1,2,3,4,5]'::jsonb, 'hfrom', slow.hh::int, 'hto', least(24, slow.hh::int + 2), 'until', to_char(d0 + 28,'YYYY-MM-DD')));
+  end if;
+  -- 2) customers who stopped coming: bring them back
+  select array_agg(id), count(*) into ids, n from (select c.id from churros.customers c join churros.orders o on o.customer_id = c.id and o.undone_at is null
+     group by c.id having max(o.created_at) between now() - interval '120 days' and now() - interval '21 days' limit 1000) z;
+  if n > 0 then
+    out := out || jsonb_build_object('id','winback','icon','💌','title','Ktheji klientët që s''kanë ardhur',
+      'why', n || ' klientë kanë blerë më parë, por jo në 3 javët e fundit.',
+      'action', '1.50 € zbritje vetëm për ta, e vlefshme 7 ditë, me njoftim në telefon.',
+      'draft', jsonb_build_object('kind','eur','amount',1.5,'title','Na ke munguar! 1.50 € zbritje','desc','Vetëm për ty, këtë javë','until', to_char(d0 + 7,'YYYY-MM-DD'),
+        'customers', (select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'surname',c.surname,'email',c.email)),'[]'::jsonb) from churros.customers c where c.id = any(ids))));
+  end if;
+  -- 3) registered but never bought: a first-purchase push
+  select array_agg(id), count(*) into ids, n from (select c.id from churros.customers c where c.created_at < now() - interval '2 days'
+     and not exists (select 1 from churros.orders o where o.customer_id = c.id and o.undone_at is null) limit 1000) z;
+  if n > 0 then
+    out := out || jsonb_build_object('id','first','icon','🌱','title','Blerja e parë për klientët e rinj',
+      'why', n || ' klientë kanë hapur llogari, por ende s''kanë blerë.',
+      'action', '−20% në blerjen e parë, vetëm për ta, 10 ditë.',
+      'draft', jsonb_build_object('kind','pct','pct',20,'title','−20% në blerjen tënde të parë','desc','Të presim në Wonder Churros','until', to_char(d0 + 10,'YYYY-MM-DD'),
+        'customers', (select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'surname',c.surname,'email',c.email)),'[]'::jsonb) from churros.customers c where c.id = any(ids))));
+  end if;
+  -- 4) best seller + a drink: a combo that raises the bill
+  select p.name, p.price into topn, topp from churros.lines l join churros.products p on p.id = l.product_id
+   where l.created_at > now() - interval '28 days' and not (l.product_id = any(coffee)) and p.price is not null group by p.name, p.price order by sum(l.qty) desc limit 1;
+  select coalesce(sum(qty) filter (where product_id = any(coffee)),0)::numeric / nullif(sum(qty),0) into cshare from churros.lines where created_at > now() - interval '28 days';
+  if topn is not null and coalesce(cshare,0) < 0.35 then
+    out := out || jsonb_build_object('id','combo','icon','☕','title','Kombo: ' || topn || ' + kafe',
+      'why', 'Produkti më i shitur është ' || topn || '; kafet janë vetëm ' || round(coalesce(cshare,0)*100) || '% e produkteve të shitura.',
+      'action', '−50% në kafe kur porosia është të paktën ' || to_char(topp,'FM990.00') || ' €. Rrit faturën mesatare.',
+      'draft', jsonb_build_object('kind','pct','pct',50,'title','Kafe me gjysmë çmimi me churros-in tënd','desc','Me çdo porosi nga ' || to_char(topp,'FM990.00') || ' €',
+        'products', to_jsonb(coffee), 'min', topp, 'until', to_char(d0 + 14,'YYYY-MM-DD')));
+  end if;
+  -- 5) the strongest days: a family deal on the weekend
+  select avg(v) filter (where dw between 1 and 5), avg(v) filter (where dw in (6,7)) into wk, we from
+    (select extract(isodow from created_at at time zone 'Europe/Belgrade') dw, (created_at at time zone 'Europe/Belgrade')::date dd, sum(total) v
+       from churros.tickets where created_at > now() - interval '28 days' group by 1, 2) z;
+  if coalesce(we,0) > coalesce(wk,0) * 1.2 or n < 10 then
+    out := out || jsonb_build_object('id','weekend','icon','🎉','title','Fundjava e familjes',
+      'why', case when n >= 10 and coalesce(wk,0) > 0 and coalesce(we,0) > wk then 'Fundjava shet ' || round((we/wk - 1)*100) || '% më shumë se ditët e punës: aty janë familjet dhe grupet.' else 'Fundjava sjell grupe dhe familje: koha për kutitë e mëdha.' end,
+      'action', '−10% në Party Box, të shtunën dhe të dielën, për të gjithë.',
+      'draft', jsonb_build_object('kind','pct','pct',10,'title','Fundjavë: −10% Party Box','desc','Për familjen dhe shoqërinë',
+        'products', (select coalesce(jsonb_agg(id),'[6]'::jsonb) from churros.products where id in (6,39,40,7) and price is not null), 'days','[6,7]'::jsonb, 'until', to_char(d0 + 28,'YYYY-MM-DD')));
+  end if;
+  -- 6) close to a free product: a small push to come back sooner
+  select array_agg(distinct pt.customer_id), count(distinct pt.customer_id) into ids, n from churros.points pt join churros.products p on p.id = pt.product_id
+   where p.price is not null and pt.pts >= p.price * 9 * 0.7 and pt.pts < p.price * 9;
+  if n > 0 then
+    out := out || jsonb_build_object('id','near','icon','🎯','title','Afër produktit falas',
+      'why', n || ' klientë janë mbi 70% të rrugës deri te produkti falas.',
+      'action', '−10% këtë javë vetëm për ta: vijnë më shpejt dhe e marrin dhuratën.',
+      'draft', jsonb_build_object('kind','pct','pct',10,'title','Edhe pak dhe e merr falas!','desc','−10% këtë javë','until', to_char(d0 + 7,'YYYY-MM-DD'),
+        'customers', (select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'surname',c.surname,'email',c.email)),'[]'::jsonb) from churros.customers c where c.id = any(ids))));
+  end if;
+  -- 7) the season (December–February: hot chocolate; June–August: Summer Box)
+  if extract(month from d0) in (12,1,2) then
+    out := out || jsonb_build_object('id','season','icon','❄️','title','Dimri: çokolatë e nxehtë',
+      'why', 'Në muajt e ftohtë pijet e nxehta shiten më shumë dhe tërheqin klientë në dyqan.',
+      'action', 'Hot Choco 0.50 € më lirë me çdo porosi nga 2.50 €, për të gjithë, 2 javë.',
+      'draft', jsonb_build_object('kind','eur','amount',0.5,'title','Dimër i ëmbël: Hot Choco me zbritje','desc','Me çdo porosi churros','products','[31]'::jsonb,'min',2.5,'until', to_char(d0 + 14,'YYYY-MM-DD')));
+  elsif extract(month from d0) in (6,7,8) then
+    out := out || jsonb_build_object('id','season','icon','☀️','title','Vera: Summer Box',
+      'why', 'Vera sjell më shumë shëtitës dhe porosi për shoqërinë.',
+      'action', '−10% në Summer Box, për të gjithë, 2 javë.',
+      'draft', jsonb_build_object('kind','pct','pct',10,'title','Verë: −10% Summer Box','products','[7]'::jsonb,'until', to_char(d0 + 14,'YYYY-MM-DD')));
+  end if;
+  -- always at least three: a small gift that lifts the order to the bigger box
+  if jsonb_array_length(out) < 3 and exists (select 1 from churros.products where id = 2 and price is not null) then
+    out := out || jsonb_build_object('id','dip','icon','🍫','title','Dip falas me Churros Large',
+      'why', 'Një dhuratë e vogël e çon klientin te produkti më i madh dhe rrit faturën.',
+      'action', 'Një dip falas (0.50 €) kur porosia ka të paktën ' || (select to_char(price,'FM990.00') from churros.products where id = 2) || ' €, për të gjithë, 2 javë.',
+      'draft', jsonb_build_object('kind','eur','amount',0.5,'title','Dip falas me Churros Large','desc','Zgjidh dip-in që të pëlqen',
+        'products', (select coalesce(jsonb_agg(id order by id),'[]'::jsonb) from churros.products where id in (32,33,34,35,36,37,38,42,43) and price is not null),
+        'min', (select price from churros.products where id = 2), 'until', to_char(d0 + 14,'YYYY-MM-DD')));
+  end if;
+  return json_build_object('week', to_char(d0 - (extract(isodow from d0)::int - 1),'DD.MM') || '–' || to_char(d0 - (extract(isodow from d0)::int - 1) + 6,'DD.MM.YYYY'),
+    'sales28', tot, 'list', out);
+end $$;
+
+insert into churros.meta(k,v) values ('version','25') on conflict (k) do update set v = excluded.v;

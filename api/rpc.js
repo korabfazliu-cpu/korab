@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const webpush = require('web-push');
 
-const SCHEMA_VERSION = '24';
+const SCHEMA_VERSION = '25';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -54,7 +54,10 @@ const FN = {
   resetPin:      ['wc_reset_pin',     ['token', 'id', 'pin'], ['text', 'uuid', 'text']],
   giveGift:      ['wc_give_gift',     ['token', 'id', 'name'], ['text', 'uuid', 'text']],
   promos:        ['wc_promos',        ['token'], ['text']],
-  promoAdd:      ['wc_promo_add',     ['token', 'kind', 'pct', 'amount', 'title', 'desc', 'from', 'until', 'customers'], ['text', 'text', 'int', 'numeric', 'text', 'text', 'date', 'date', 'uuid[]']],
+  promoAdd:      ['wc_promo_add',     ['token', 'kind', 'pct', 'amount', 'title', 'desc', 'from', 'until', 'customers', 'products', 'min', 'days', 'hfrom', 'hto'], ['text', 'text', 'int', 'numeric', 'text', 'text', 'date', 'date', 'uuid[]', 'int[]', 'numeric', 'int[]', 'int', 'int']],
+  mktGet:        ['wc_mkt_get',       ['token'], ['text']],
+  mktSet:        ['wc_mkt_set',       ['token', 'cfg'], ['text', 'json']],
+  advice:        ['wc_advice',        ['token'], ['text']],
   promoDel:      ['wc_promo_del',     ['token', 'id'], ['text', 'bigint']],
   staffList:     ['wc_staff_list',    ['token'], ['text']],
   addStaff:      ['wc_add_staff',     ['token', 'name', 'pin', 'role'], ['text', 'text', 'text', 'text']],

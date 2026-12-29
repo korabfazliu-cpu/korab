@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const SCHEMA_VERSION = '22';
+const SCHEMA_VERSION = '23';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 let pool = null;
 function db() {
@@ -41,7 +41,8 @@ const FN = {
   validateOffer: ['wc_validate_offer',['token', 'offer'], ['text', 'bigint']],
   changePin:     ['wc_change_pin',    ['token', 'old', 'pin'], ['text', 'text', 'text']],
   codePeek:      ['wc_code_peek',     ['token', 'code'], ['text', 'text']],
-  saleCreate:    ['wc_sale_create',   ['token', 'customer', 'items', 'codes', 'pay', 'cash'], ['text', 'uuid', 'json', 'json', 'text', 'numeric']],
+  saleCreate:    ['wc_sale_create',   ['token', 'customer', 'items', 'codes', 'pay', 'cash', 'live'], ['text', 'uuid', 'json', 'json', 'text', 'numeric', 'text']],
+  liveCode:      ['wc_live_code',     ['token', 'kind', 'ref', 'old'], ['text', 'text', 'bigint', 'text']],
   sales:         ['wc_sales',         ['token', 'day'], ['text', 'date']],
   saleVoid:      ['wc_sale_void',     ['token', 'id', 'reason'], ['text', 'bigint', 'text']],
   saleFiscal:    ['wc_sale_fiscal',   ['token', 'id', 'no'], ['text', 'bigint', 'text']],
